@@ -1,0 +1,77 @@
+"""FastAPI application: REST API under /api, and the built React app (frontend/dist) at /."""
+from __future__ import annotations
+
+import logging
+import threading
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
+
+from app import audit, config, db, gateway_client, migrate
+from app.api import audit as audit_api
+from app.api import auth, clients, files, intake
+from app.llm import ollama_client
+
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("insight")
+DIST = config.ROOT / "frontend" / "dist"
+UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    applied = migrate.run()
+    auth.ensure_accountant()
+    audit.write("app.started", actor="system", step="startup",
+                input_summary=f"llm_mode={config.settings.llm_mode} migrations_applied={len(applied)}")
+    threading.Thread(target=ollama_client.warm_up, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="INSIGHT 2.0 API", lifespan=lifespan, openapi_url="/api/openapi.json",
+              docs_url="/api/docs", redoc_url=None)
+
+
+@app.middleware("http")
+async def csrf_header(request: Request, call_next):
+    """CSRF defence: state-changing API calls must carry the header the React fetch wrapper sends."""
+    if (request.method in UNSAFE_METHODS and request.url.path.startswith("/api/")
+            and request.headers.get("x-requested-with") != "insight-ui"):
+        return JSONResponse({"detail": "missing X-Requested-With header"}, status_code=403)
+    return await call_next(request)
+
+
+for r in (auth.router, intake.router, files.router, clients.router, audit_api.router):
+    app.include_router(r)
+
+
+@app.get("/api/health", tags=["health"])
+def health() -> dict:
+    try:
+        with db.engine().connect() as conn:
+            conn.execute(text("SELECT 1"))
+        db_ok = True
+    except Exception:
+        db_ok = False
+    return {"db": db_ok, "local_model": ollama_client.is_up(), "gateway": gateway_client.health(),
+            "llm_mode": config.settings.llm_mode, "local_model_name": config.settings.ollama_model}
+
+
+if (DIST / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+
+
+@app.get("/{path:path}", include_in_schema=False)
+def spa(path: str):
+    """Serve the React single-page app; unknown API paths stay 404."""
+    if path.startswith("api/"):
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+    candidate = (DIST / path).resolve()
+    if path and candidate.is_file() and DIST.resolve() in candidate.parents:
+        return FileResponse(candidate)
+    if (DIST / "index.html").exists():
+        return FileResponse(DIST / "index.html")
+    return JSONResponse({"detail": "frontend not built"}, status_code=404)

@@ -1,0 +1,23 @@
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { useMe } from './api/queries.js'
+import Layout from './components/Layout.jsx'
+import Login from './pages/Login.jsx'
+import Board from './pages/Board.jsx'
+import NewRequest from './pages/NewRequest.jsx'
+import AuditLog from './pages/AuditLog.jsx'
+
+export default function App() {
+  const me = useMe()
+  if (me.isLoading) return <p className="p-8 text-slate-500">Chargement…</p>
+  if (!me.data) return <Login />
+  return (
+    <Routes>
+      <Route element={<Layout user={me.data.username} />}>
+        <Route index element={<Board />} />
+        <Route path="nouvelle-demande" element={<NewRequest />} />
+        <Route path="journal" element={<AuditLog />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  )
+}

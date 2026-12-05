@@ -1,0 +1,94 @@
+# INSIGHT 2.0: network zones (MASTER_PROMPT section 4.1).
+# - `sensitive` is internal: mysql, gateway and ollama have NO internet access.
+# - `app` is on both networks and is the only process that can reach the cloud (cloud_client.py).
+# - Host ports bind to 127.0.0.1 only.
+name: insight
+
+services:
+  mysql:
+    image: mysql:8.4
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_APP_PASSWORD: ${MYSQL_APP_PASSWORD:?set MYSQL_APP_PASSWORD in .env}
+      MYSQL_GATEWAY_PASSWORD: ${MYSQL_GATEWAY_PASSWORD:?set MYSQL_GATEWAY_PASSWORD in .env}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    networks: [sensitive]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+    restart: unless-stopped
+
+  gateway:
+    build: {context: ., dockerfile: gateway/Dockerfile}
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_GATEWAY_PASSWORD: ${MYSQL_GATEWAY_PASSWORD}
+      VAULT_DB: vault
+    volumes:
+      - ./data/samples:/srv/data/samples:ro
+    networks: [sensitive]
+    depends_on:
+      mysql: {condition: service_healthy}
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama
+    gpus: all
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
+    volumes:
+      - ollama_models:/root/.ollama   # models pre-pulled; never pulled from inside this network
+    networks: [sensitive]
+    restart: unless-stopped
+
+  app:
+    build: {context: ., dockerfile: Dockerfile}
+    env_file: [.env]
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      OLLAMA_URL: http://ollama:11434
+      GATEWAY_URL: http://gateway:8001
+      INSIGHT_DB: insight
+      AUDIT_DB: audit
+    volumes:
+      - llm_cache:/srv/.cache
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks: [sensitive, egress]
+    depends_on:
+      mysql: {condition: service_healthy}
+      gateway: {condition: service_started}
+      ollama: {condition: service_started}
+    restart: unless-stopped
+
+  # Dev only (`--profile dev`): containers on an internal-only network cannot publish ports, so this
+  # tiny TCP relay exposes MySQL on 127.0.0.1:3307 for host-side tests and GUI clients.
+  dbrelay:
+    profiles: [dev]
+    image: python:3.12-slim
+    command: ["python", "/relay.py", "3307", "mysql", "3306"]
+    volumes:
+      - ./scripts/dbrelay.py:/relay.py:ro
+    ports:
+      - "127.0.0.1:3307:3307"
+    networks: [sensitive, devhost]
+    depends_on:
+      mysql: {condition: service_healthy}
+
+networks:
+  sensitive:
+    internal: true
+  egress: {}
+  devhost: {}
+
+volumes:
+  mysql_data: {}
+  llm_cache: {}
+  ollama_models:
+    external: true

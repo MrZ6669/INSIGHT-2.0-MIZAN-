@@ -1,0 +1,2 @@
+-r requirements.txt
+pre-commit-hooks==5.0.0

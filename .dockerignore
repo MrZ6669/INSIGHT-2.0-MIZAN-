@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.git
+.venv
+.cache
+**/__pycache__
+**/node_modules
+frontend/dist
+data/samples/generated
+.idea
+.vscode
+.claude
