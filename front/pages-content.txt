@@ -1,0 +1,529 @@
+# PROJECT: ComptaFlow AI — Premium AI Accounting Platform
+
+Act as a **senior UI/UX designer, SaaS product designer and expert frontend developer**.
+
+I want you to build a complete, modern, elegant and highly polished frontend for an AI-powered accounting platform called **ComptaFlow AI**.
+
+This is a real hackathon product for the INSIGHT 2.0 challenge. The platform helps accounting firms automate financial document analysis, bank reconciliation and anomaly detection using AI agents.
+
+Your goal is to create a frontend that looks like a premium, production-ready SaaS product — comparable in quality to Stripe, Linear, Ramp, Mercury or modern fintech dashboards.
+
+Do not create a generic admin dashboard. The design must feel original, intelligent, trustworthy and professional.
+
+---
+
+## 1. TECHNICAL REQUIREMENTS
+
+- Use React with Vite.
+- Use TypeScript.
+- Use Tailwind CSS.
+- Use Lucide React icons.
+- Use reusable, clean and maintainable components.
+- Use React Router for navigation.
+- Use realistic mock data because the backend is not connected yet.
+- Use local state to make the interface interactive.
+- Use Recharts for charts and data visualization.
+- Use toast notifications for feedback.
+- Ensure the application works without a backend.
+- Do not leave buttons, navigation links or controls non-functional.
+- Organize the code into reusable components, pages, layouts, data and utilities.
+
+First inspect the existing project structure. If a project already exists, preserve its configuration and build upon it instead of unnecessarily recreating everything.
+
+---
+
+## 2. BRAND IDENTITY AND VISUAL DIRECTION
+
+Product name: ComptaFlow AI
+
+Tagline: "Smart Accounting. Clear Decisions."
+
+Visual direction:
+- Premium fintech SaaS.
+- Minimalist, elegant and modern.
+- Professional and trustworthy.
+- Clean layouts with excellent spacing.
+- Strong visual hierarchy.
+- Subtle animations and smooth transitions.
+- Beautiful cards, tables, charts and data visualizations.
+- Avoid excessive gradients, excessive shadows and unnecessary decoration.
+- Avoid the typical generic AI dashboard appearance.
+
+Color palette:
+- Primary: Deep navy #172554.
+- Secondary: Royal blue #3B82F6.
+- Accent: Soft violet #7C3AED.
+- Background: #F8FAFC.
+- Surface: #FFFFFF.
+- Main text: #0F172A.
+- Secondary text: #64748B.
+- Success: #16A34A.
+- Warning: #F59E0B.
+- Danger: #DC2626.
+
+Use a beautiful modern sans-serif font such as Inter.
+
+Create a distinctive brand logo using a minimal geometric symbol combining financial documents and intelligent automation.
+
+---
+
+## 3. APPLICATION LAYOUT
+
+Create a responsive application with:
+
+### Sidebar
+A fixed, elegant sidebar containing:
+- ComptaFlow AI logo.
+- Overview.
+- AI Analysis.
+- Bank Reconciliation.
+- Anomaly Detection.
+- Documents.
+- Client Requests.
+- Validation Center.
+- Reports.
+- Activity Logs.
+- Settings.
+
+At the bottom:
+- Accountant profile with avatar.
+- Name: Sarah Ben Ali.
+- Role: Senior Accountant.
+- Settings and logout.
+
+The sidebar should support collapsing and expanding.
+
+### Top navigation bar
+Include:
+- Breadcrumb navigation.
+- Global search.
+- Notification bell with notification badge.
+- Language selector: FR / EN / AR.
+- User avatar and profile menu.
+
+Default language: French.
+
+---
+
+## 4. PAGES TO BUILD
+
+### PAGE 1 — LOGIN
+
+Create a beautiful login page.
+
+Layout:
+- Split-screen design.
+- Left side: elegant brand presentation with logo, tagline and a subtle accounting/AI illustration.
+- Right side: login form.
+
+Form:
+- Email address.
+- Password.
+- Remember me.
+- Forgot password.
+- Sign in button.
+- Demo access button.
+
+Add a small confidentiality message: "Vos données financières restent confidentielles."
+
+Use a professional, minimal design.
+
+### PAGE 2 — DASHBOARD / OVERVIEW
+
+This is the main page and the most important visual screen.
+
+Header:
+"Bonjour Sarah 👋"
+Subtitle: "Voici l'activité de votre cabinet aujourd'hui."
+
+Display four KPI cards:
+
+1. Total documents analyzed — 248.
+2. Transactions reconciled — 186.
+3. Anomalies detected — 12.
+4. Pending validations — 8.
+
+Each card should include:
+- Icon.
+- Main number.
+- Comparison with previous period.
+- Small visual trend indicator.
+
+Add a large financial activity chart showing monthly income and expenses.
+
+Add a reconciliation progress card with:
+- Matched transactions.
+- Unmatched transactions.
+- Potential matches.
+- Progress percentage.
+
+Add a "Recent AI Activity" section displaying realistic activities:
+- Invoice successfully analyzed.
+- Duplicate invoice detected.
+- Bank transaction matched.
+- Accountant approval required.
+
+Add a "Pending Actions" section with priority labels.
+
+Add a compact "AI Insights" card showing useful observations.
+
+The dashboard must be visually impressive and well balanced.
+
+### PAGE 3 — AI ANALYSIS WORKSPACE
+
+This is the core feature of the platform.
+
+Title: "Analyse intelligente"
+
+Create a professional document analysis workspace.
+
+Include:
+- Drag-and-drop document upload area.
+- Support PDF, PNG, JPG and CSV.
+- Upload button.
+- List of uploaded files.
+- File type, size, date and status.
+
+Create a document preview panel on the left.
+
+On the right, display extracted financial information:
+
+- Supplier name.
+- Invoice number.
+- Invoice date.
+- Due date.
+- HT amount.
+- VAT amount.
+- TTC amount.
+- Currency.
+- Tax identification number.
+
+Display an AI analysis panel with:
+- Extraction confidence score.
+- Document validity.
+- Missing information.
+- Detected inconsistencies.
+- AI explanation.
+
+Add a button "Lancer l'analyse IA".
+
+When clicked, simulate a short analysis process with loading states and update the extracted information and analysis results.
+
+Use a realistic fictitious Tunisian invoice.
+
+### PAGE 4 — BANK RECONCILIATION
+
+Title: "Rapprochement bancaire"
+
+Create an intelligent bank reconciliation interface.
+
+Include:
+- Upload bank statement button.
+- Upload invoices button.
+- Date range selector.
+- Search and filters.
+
+Display a professional transactions table with:
+
+- Date.
+- Bank reference.
+- Description.
+- Amount.
+- Related invoice.
+- Matching confidence.
+- Status.
+- Actions.
+
+Use three statuses:
+- Matched.
+- Potential match.
+- Unmatched.
+
+Example:
+- Payment to STEG — 450 TND.
+- Payment to Tunisie Telecom — 120 TND.
+- Supplier payment — 1,250 TND.
+- Office supplies — 280 TND.
+
+Create an AI matching panel showing:
+- Suggested invoice.
+- Matching score.
+- Amount comparison.
+- Date comparison.
+- Supplier comparison.
+- Explanation of the suggested match.
+
+Allow the accountant to:
+- Confirm a match.
+- Reject a suggestion.
+- Mark as reviewed.
+- Open transaction details.
+
+Add summary cards for matched, unmatched and pending transactions.
+
+### PAGE 5 — ANOMALY DETECTION
+
+Title: "Détection des anomalies"
+
+Create an advanced AI financial investigation interface.
+
+Display KPI cards:
+- Total anomalies.
+- Critical anomalies.
+- Warnings.
+- Resolved anomalies.
+
+Create a table with:
+- Anomaly ID.
+- Type.
+- Related supplier.
+- Amount.
+- Detection date.
+- Risk level.
+- Status.
+- Action.
+
+Include realistic anomaly examples:
+- Possible duplicate invoice.
+- Unexpected VAT amount.
+- Invoice total does not match extracted line items.
+- Unusual supplier payment.
+- Duplicate bank transaction.
+
+Use risk levels:
+- Critical.
+- High.
+- Medium.
+- Low.
+
+When an anomaly is clicked, open a detailed investigation panel containing:
+- Description of the anomaly.
+- Related documents.
+- Related transactions.
+- Detected values.
+- Expected values.
+- AI explanation.
+- Recommended next action.
+
+Include a button "Generate investigation report".
+
+The AI must explain why an anomaly was detected. Never show a risk score without an explanation.
+
+### PAGE 6 — DOCUMENT MANAGEMENT
+
+Title: "Documents"
+
+Create a document management center.
+
+Features:
+- Upload documents.
+- Search documents.
+- Filter by type, client, date and status.
+- Grid/list view toggle.
+- Document preview.
+- Download action.
+- Delete action with confirmation.
+
+Document categories:
+- Invoices.
+- Bank statements.
+- Receipts.
+- Tax documents.
+- Supporting documents.
+
+Each document should show:
+- File name.
+- Client.
+- Upload date.
+- File type.
+- Analysis status.
+
+### PAGE 7 — CLIENT REQUESTS
+
+Title: "Demandes clients"
+
+Create an inbox-style interface for client requests.
+
+Display requests with:
+- Client name.
+- Subject.
+- Request category.
+- Date received.
+- Priority.
+- Current status.
+
+Statuses:
+- Received.
+- Processing.
+- Waiting for documents.
+- Waiting for validation.
+- Completed.
+
+Create a request details page or side panel with:
+- Original client message.
+- AI interpretation.
+- Required supporting documents.
+- Documents received.
+- Missing documents.
+- Suggested response.
+
+Add an action to draft a request for missing documents.
+
+### PAGE 8 — VALIDATION CENTER
+
+Title: "Centre de validation"
+
+This page is essential.
+
+All sensitive AI actions must be approved by an accountant before execution.
+
+Create a validation queue showing:
+- Pending action.
+- Client.
+- Related document.
+- AI recommendation.
+- Date.
+- Priority.
+
+When an item is opened, show:
+- AI-generated recommendation.
+- Evidence used.
+- Extracted data.
+- Explanation.
+- Potential risks.
+
+Provide three actions:
+- Approve.
+- Reject.
+- Request modifications.
+
+Approving or rejecting must update the status in the interface and display a confirmation toast.
+
+Never automatically execute sensitive actions without human approval.
+
+### PAGE 9 — REPORTS AND ANALYTICS
+
+Title: "Rapports et statistiques"
+
+Create a professional analytics page with:
+- Monthly financial activity.
+- Reconciliation success rate.
+- Anomaly distribution.
+- Document processing statistics.
+- AI performance indicators.
+
+Include filters by date and client.
+
+Add buttons to export reports in CSV and Excel formats where feasible on the frontend.
+
+### PAGE 10 — ACTIVITY LOGS
+
+Title: "Journal d'activité"
+
+Create a chronological audit trail.
+
+Show:
+- User or AI agent.
+- Action performed.
+- Related document.
+- Date and time.
+- Result.
+- Approval status.
+
+Make it easy to understand what the AI did and what the accountant approved.
+
+---
+
+## 5. AI EXPERIENCE
+
+The application must communicate that it uses specialized AI agents, not just a chatbot.
+
+Use these agent identities:
+
+1. Document Agent — extracts and validates financial information.
+2. Reconciliation Agent — matches invoices with bank transactions.
+3. Detective Agent — detects anomalies and suspicious inconsistencies.
+4. Assistant Agent — interprets requests and drafts responses.
+
+Display agent activity in appropriate pages.
+
+Create a small elegant AI assistant panel that can be opened from the interface. It should provide contextual suggestions using mock responses.
+
+Do not make the chatbot the main feature. The main experience must be the actual accounting workflow.
+
+---
+
+## 6. INTERACTION AND FUNCTIONALITY
+
+Make the frontend feel alive and usable.
+
+Implement:
+- Working sidebar navigation.
+- Search functionality.
+- Table filters.
+- Sorting.
+- Pagination where appropriate.
+- Upload interactions.
+- Drag-and-drop visual feedback.
+- Modal dialogs.
+- Detail drawers.
+- Confirmation dialogs.
+- Toast notifications.
+- Interactive charts.
+- Functional tabs.
+- Working approval and rejection actions.
+- Responsive mobile layout.
+
+Use realistic mock data for all pages.
+
+All data should be coherent across the dashboard, documents, transactions, anomalies and validation center.
+
+For example, if an invoice is approved or a transaction is reconciled, the relevant UI status should update.
+
+---
+
+## 7. RESPONSIVE DESIGN
+
+The application must work perfectly on:
+- Desktop.
+- Laptop.
+- Tablet.
+- Mobile.
+
+Prioritize the desktop experience because the main users are accounting professionals working with financial tables and documents.
+
+---
+
+## 8. QUALITY REQUIREMENTS
+
+Important:
+- Do not generate only a landing page.
+- Do not create empty pages.
+- Do not use lorem ipsum.
+- Do not use random generic statistics.
+- Do not use excessive gradients or giant decorative elements.
+- Do not create a chatbot-only interface.
+- Do not leave buttons that do nothing.
+- Do not use inconsistent colors or spacing.
+- Do not use emoji as a replacement for professional icons.
+- Do not expose real financial or personal client data.
+
+Use fictitious Tunisian companies and TND currency in sample data.
+
+The interface should be primarily in French, with a language selector for French, English and Arabic. Arabic mode should support RTL layout.
+
+---
+
+## 9. FINAL EXPECTATION
+
+Build the complete frontend, not just a design mockup.
+
+Start by establishing the design system and application layout, then implement all pages with reusable components.
+
+Make the dashboard, AI Analysis, Bank Reconciliation, Anomaly Detection and Validation Center especially polished because these are the most important screens for the hackathon demonstration.
+
+The final result should look like a premium fintech product ready to be presented to a jury.
+
+Prioritize visual quality, usability, consistency, realistic accounting workflows and smooth interactions.
+
+Begin implementing the application now.
