@@ -1,0 +1,11 @@
+{
+  "vat_rates_percent": [19, 13, 7, 0],
+  "timbre_fiscal_m": 1000,
+  "timbre_fiscal_m_status": "TODO(confirm) with a mentor: amount of the timbre fiscal on invoices",
+  "amount_tolerance_m": 1,
+  "ocr_confidence_min": 0.80,
+  "outlier_factor": 3,
+  "currency": "TND",
+  "decimals": 3,
+  "max_invoice_age_days": 400
+}

@@ -9,7 +9,7 @@ import re
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 
 from gateway.db import engine, vault
 from shared.patterns import find_identifiers
@@ -59,3 +59,80 @@ def redact(scope: str, raw: str, known_names: list[dict]) -> dict:
             masked = masked[:start] + tok + masked[end:]
             counts[kind] = counts.get(kind, 0) + 1
     return {"raw_ref": raw_ref, "masked": masked, "counts": counts}
+
+
+GLOBAL = "global"  # document entities (suppliers, tax ids, IBANs) keep one token across files
+
+
+def _same_name(a: str | None, b: str | None) -> bool:
+    """Exact or fuzzy (rapidfuzz >= 90) name match, tolerant to OCR noise."""
+    if not a or not b:
+        return False
+    from rapidfuzz import fuzz
+    return fuzz.ratio(a.lower().strip(), b.lower().strip()) >= 90
+
+
+def mask_invoice(fields: dict, client_names: list[dict]) -> dict:
+    """Replace names, tax ids and the IBAN of an extracted invoice by global tokens.
+
+    Returns the masked invoice plus `direction` (sales if the seller is the firm's client).
+    Pattern checks on the tax id are done here, on the raw value, before it is tokenized.
+    """
+    from shared.patterns import PATTERNS
+    mf_rx = dict(PATTERNS)["MF"]
+    client = client_names[0] if client_names else None
+    out = {k: fields.get(k) for k in ("number", "date", "lines", "ht_m", "vat_m", "timbre_m", "ttc_m",
+                                       "schema_ok", "schema_errors")}
+    with engine().begin() as conn:
+        def tok(kind: str, value: str | None, fixed: str | None = None) -> str | None:
+            return _token_for(conn, GLOBAL, kind, value.strip(), fixed) if value else None
+
+        seller_is_client = client is not None and _same_name(fields.get("seller_name"), client["value"])
+        buyer_is_client = client is not None and _same_name(fields.get("buyer_name"), client["value"])
+        out["direction"] = "sales" if seller_is_client else "purchase" if buyer_is_client else "unknown"
+        seller_kind = "CLIENT" if seller_is_client else "SUPPLIER"
+        buyer_kind = "CLIENT" if buyer_is_client else "SUPPLIER"
+        out["seller_token"] = tok(seller_kind, fields.get("seller_name"),
+                                  client.get("token") if seller_is_client else None)
+        out["buyer_token"] = tok(buyer_kind, fields.get("buyer_name"),
+                                 client.get("token") if buyer_is_client else None)
+        out["seller_tax_id_token"] = tok("MF", fields.get("seller_tax_id"))
+        out["seller_tax_id_present"] = bool(fields.get("seller_tax_id"))
+        out["seller_tax_id_format_ok"] = bool(fields.get("seller_tax_id")
+                                              and mf_rx.fullmatch(fields["seller_tax_id"].strip()))
+        out["iban_token"] = tok("IBAN", re.sub(r"\s", "", fields["iban"]) if fields.get("iban") else None)
+    return out
+
+
+def rehydrate(scopes: list[str], text_in: str) -> str:
+    """Replace tokens by their real values (for display to the accountant / the final client message)."""
+    tokens = set(re.findall(r"\[[A-Z]+_\d+\]", text_in))
+    if not tokens:
+        return text_in
+    with engine().connect() as conn:
+        rows = conn.execute(text(f"SELECT scope, token, value FROM {vault()}.token_map "
+                                 "WHERE token IN :t AND scope IN :s").bindparams(
+            bindparam("t", expanding=True), bindparam("s", expanding=True)),
+            {"t": list(tokens), "s": scopes}).all()
+    order = {s: i for i, s in enumerate(scopes)}  # first scope wins (file scope before global)
+    best: dict[str, tuple[int, str]] = {}
+    for scope, token, value in rows:
+        if token not in best or order[scope] < best[token][0]:
+            best[token] = (order[scope], value)
+    for token, (_, value) in best.items():
+        text_in = text_in.replace(token, value)
+    return text_in
+
+
+def scan_known(scopes: list[str], text_in: str) -> dict:
+    """Count vault values (for these scopes) that appear in `text_in`. Returns counts per kind, no values."""
+    low = text_in.lower()
+    counts: dict[str, int] = {}
+    with engine().connect() as conn:
+        rows = conn.execute(text(f"SELECT kind, value FROM {vault()}.token_map WHERE scope IN :s").bindparams(
+            bindparam("s", expanding=True)), {"s": scopes}).all()
+    for kind, value in rows:
+        v = value.lower().strip()
+        if len(v) >= 3 and (v in low or (kind == "IBAN" and v in re.sub(r"\s", "", low))):
+            counts[kind] = counts.get(kind, 0) + 1
+    return counts

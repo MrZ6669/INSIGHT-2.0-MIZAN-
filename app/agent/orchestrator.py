@@ -1,6 +1,8 @@
-"""Orchestrator: drives one file through the pipeline. Phase 1 covers intake -> classify -> checklist.
+"""Orchestrator: drives one file through the pipeline (fixed default plan in phase 2).
 
-The raw request text is held in memory only: it is stored in the vault by the gateway and the
+intake -> classify (local) -> check documents (gateway extraction, masked) -> validate (rules)
+-> draft reply + summary (cloud, masked) -> outbox item pending approval.
+The raw request text is held in memory only: it is stored in the vault by the gateway, and the
 `insight` schema keeps the masked text. Any error moves the file to NEEDS_HUMAN instead of crashing.
 """
 from __future__ import annotations
@@ -14,35 +16,46 @@ from sqlalchemy import text as sql
 
 from app import audit, db, gateway_client
 from app.agent import classify as classify_mod
+from app.agent import documents as docs_mod
+from app.agent import drafting
 from app.agent.states import State, transition
-from app.config import ROOT
 from app.llm.router import LocalModelUnavailable
+from app.outbox import gate
+from app.rules import validation
 
 log = logging.getLogger(__name__)
-REQUEST_TYPES = json.loads((ROOT / "app/rules/request_types.json").read_text(encoding="utf-8"))["types"]
 PRIORITY = {"high": 2, "normal": 1, "low": 0}
+DEFAULT_PLAN = ["classify_request", "check_documents", "extract_documents", "validate_invoices",
+                "draft_client_reply", "summarize_for_accountant", "propose_for_approval"]
+FORMAT_FR = {"xml": "XML (TEIF)", "pdf_text": "PDF", "photo": "photo", "scan": "scan", "unknown": "fichier"}
 
 
 def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
-def intake(text: str, *, client_id: str | None, channel: str, sender_ref: str | None,
-           actor_id: str) -> str:
-    """Register a new request and its file (state RECEIVED). Returns the file id."""
-    file_id, request_id = str(uuid.uuid4()), str(uuid.uuid4())
-    known_names: list[dict] = []
-    if client_id:
-        with db.engine().connect() as conn:
-            row = conn.execute(sql("SELECT display_name, name_token FROM clients WHERE id = :id"),
-                               {"id": client_id}).mappings().first()
-        if row is None:
-            raise ValueError("unknown client")
-        known_names.append({"token": row["name_token"], "value": row["display_name"], "kind": "CLIENT"})
+def _client(client_id: str | None) -> dict | None:
+    if not client_id:
+        return None
+    with db.engine().connect() as conn:
+        row = conn.execute(sql("SELECT * FROM clients WHERE id = :id"), {"id": client_id}).mappings().first()
+    return dict(row) if row else None
 
+
+def _known_names(client: dict | None) -> list[dict]:
+    return [{"token": client["name_token"], "value": client["display_name"], "kind": "CLIENT"}] if client else []
+
+
+def intake(text: str, *, client_id: str | None, channel: str, sender_ref: str | None, actor_id: str,
+           attachments: list[tuple[str, bytes]] | None = None) -> str:
+    """Register a new request, its file (RECEIVED) and its attachments. Returns the file id."""
+    client = _client(client_id)
+    if client_id and client is None:
+        raise ValueError("unknown client")
+    file_id, request_id = str(uuid.uuid4()), str(uuid.uuid4())
     masked, raw_ref, summary, reason = None, None, f"channel={channel} chars={len(text)}", None
     try:
-        red = gateway_client.redact(file_id, text, known_names)
+        red = gateway_client.redact(file_id, text, _known_names(client))
         masked, raw_ref = red["masked"], red["raw_ref"]
         summary += " masked=" + ",".join(f"{k}:{v}" for k, v in sorted(red["counts"].items()))
     except gateway_client.GatewayUnavailable as exc:
@@ -60,13 +73,34 @@ def intake(text: str, *, client_id: str | None, channel: str, sender_ref: str | 
     audit.write("request.received", actor="accountant", actor_id=actor_id, file_id=file_id,
                 step="intake", input_ref=f"request:{request_id}", input_summary=summary,
                 result="flagged" if reason else "ok", reason=reason)
+    for filename, data in attachments or []:
+        add_document(file_id, filename, data, actor_id=actor_id)
     return file_id
 
 
+def add_document(file_id: str, filename: str, data: bytes, *, actor_id: str | None = None) -> str:
+    """Hand the raw bytes to the gateway and register the document (status pending)."""
+    stored = gateway_client.store_document(file_id, filename, data)
+    doc_id = str(uuid.uuid4())
+    with db.engine().begin() as conn:
+        conn.execute(sql("INSERT INTO documents (id, file_id, raw_ref, filename, ext, sha256, status, created_at)"
+                         " VALUES (:id, :f, :r, :n, :e, :h, 'pending', :t)"),
+                     {"id": doc_id, "f": file_id, "r": stored["raw_ref"], "n": filename[:255], "e": stored["ext"],
+                      "h": stored["sha256"], "t": _now()})
+    audit.write("document.received", actor="accountant" if actor_id else "agent", actor_id=actor_id,
+                file_id=file_id, step="intake", input_ref=f"document:{doc_id}",
+                input_summary=f"ext={stored['ext']} bytes={stored['size']} sha256={stored['sha256'][:16]}")
+    return doc_id
+
+
 def process(file_id: str, text: str) -> None:
-    """Classify the request and build the document checklist. Never raises."""
+    """Run the pipeline for a new file. Never raises."""
+    _safe(file_id, lambda: _process(file_id, text))
+
+
+def _safe(file_id: str, fn) -> None:  # noqa: ANN001
     try:
-        _process(file_id, text)
+        fn()
     except Exception as exc:  # reliability rule: flag, never crash
         log.exception("processing failed for %s", file_id)
         audit.write("file.error", actor="agent", file_id=file_id, step="orchestrator",
@@ -77,14 +111,23 @@ def process(file_id: str, text: str) -> None:
             log.exception("could not move %s to NEEDS_HUMAN", file_id)
 
 
-def _process(file_id: str, text: str) -> None:
+def _file(file_id: str) -> dict:
     with db.engine().connect() as conn:
-        request_id = conn.execute(sql("SELECT request_id FROM files WHERE id = :id"), {"id": file_id}).scalar()
+        row = conn.execute(sql("SELECT f.*, r.type, r.language, r.urgency, r.body_masked, r.received_at "
+                               "FROM files f JOIN requests r ON r.id = f.request_id WHERE f.id = :id"),
+                           {"id": file_id}).mappings().first()
+    return dict(row)
+
+
+def _process(file_id: str, text: str) -> None:
+    f = _file(file_id)
+    audit.write("plan.default", actor="agent", file_id=file_id, step="plan",
+                input_summary=" > ".join(DEFAULT_PLAN), reason="fixed default plan")
     try:
         result, source = classify_mod.classify(text, file_id=file_id)
     except LocalModelUnavailable:
         hint = classify_mod.keyword_classify(text)
-        _save_classification(request_id, hint)
+        _save_classification(f["request_id"], hint)
         audit.write("request.classify", actor="agent", file_id=file_id, step="classify",
                     result="blocked", data_class="SENSITIVE", target="local",
                     reason="local model unavailable: fail closed, no cloud fallback",
@@ -92,7 +135,7 @@ def _process(file_id: str, text: str) -> None:
         transition(file_id, State.NEEDS_HUMAN, reason="modèle local indisponible")
         return
 
-    _save_classification(request_id, result)
+    _save_classification(f["request_id"], result)
     with db.engine().begin() as conn:
         conn.execute(sql("UPDATE files SET priority = :p WHERE id = :id"),
                      {"p": PRIORITY[result.urgency], "id": file_id})
@@ -101,18 +144,135 @@ def _process(file_id: str, text: str) -> None:
                 input_summary=f"type={result.type} language={result.language} urgency={result.urgency} "
                               f"source={source}",
                 reason="possible instruction inside the request" if result.injection_suspected else None)
-    transition(file_id, State.CLASSIFIED, reason=f"type {result.type}")
+    transition(file_id, State.CLASSIFIED, reason=docs_mod.TYPES["types"][result.type]["label_fr"])
+    check_and_continue(file_id)
 
-    required = REQUEST_TYPES.get(result.type, REQUEST_TYPES["other"])["required_docs"]
-    checklist = [{"doc_type": d, "status": "missing"} for d in required]
+
+def check_and_continue(file_id: str) -> None:
+    """CHECKING_DOCS -> (WAITING_DOCS + reminder) or (EXTRACTING -> VALIDATED -> draft)."""
+    f = _file(file_id)
+    transition(file_id, State.CHECKING_DOCS, reason="vérification des documents")
+    client = _client(f["client_id"])
+    docs = _extract_pending(file_id, f, client)
+    items = docs_mod.checklist(f["type"], docs)
     with db.engine().begin() as conn:
         conn.execute(sql("UPDATE files SET required_docs = :d WHERE id = :id"),
-                     {"d": json.dumps(checklist), "id": file_id})
-    transition(file_id, State.CHECKING_DOCS, reason=f"{len(checklist)} document(s) requis")
+                     {"d": json.dumps(items, ensure_ascii=False), "id": file_id})
+    missing = [i for i in items if i["status"] != "present"]
     audit.write("documents.checklist", actor="agent", file_id=file_id, step="documents",
-                input_summary=f"required={len(checklist)} missing={len(checklist)}")
-    if checklist:
-        transition(file_id, State.WAITING_DOCS, reason="documents manquants")
+                result="flagged" if missing else "ok",
+                input_summary=f"required={len(items)} present={len(items) - len(missing)} "
+                              f"missing={sum(i['status'] == 'missing' for i in items)} "
+                              f"unreadable={sum(i['status'] == 'unreadable' for i in items)}")
+    if missing:
+        transition(file_id, State.WAITING_DOCS, reason=f"{len(missing)} document(s) manquant(s) ou illisible(s)")
+        _draft_and_propose(file_id, "reminder", items, docs, client)
+        return
+    transition(file_id, State.EXTRACTING, reason="lecture des factures")
+    transition(file_id, State.VALIDATED, reason="contrôles terminés")
+    _draft_and_propose(file_id, "client_message", items, docs, client)
+
+
+def _extract_pending(file_id: str, f: dict, client: dict | None) -> list[dict]:
+    """Extract every pending document through the gateway, validate invoices. Returns all documents."""
+    with db.engine().connect() as conn:
+        pending = conn.execute(sql("SELECT id, raw_ref FROM documents WHERE file_id = :f AND status = 'pending'"),
+                               {"f": file_id}).mappings().all()
+    for d in pending:
+        try:
+            res = gateway_client.extract(d["raw_ref"], _known_names(client))
+        except gateway_client.GatewayUnavailable as exc:
+            res = {"source_format": "unknown", "kind": "other", "status": "unreadable", "ocr_confidence": None,
+                   "reason": f"gateway unavailable ({exc})", "invoice": None, "text_masked": ""}
+        inv = res["invoice"]
+        doc_type = docs_mod.doc_type_for(res["kind"], inv and inv.get("direction"))
+        with db.engine().begin() as conn:
+            conn.execute(sql("UPDATE documents SET kind=:k, doc_type=:dt, source_format=:sf, ocr_confidence=:c,"
+                             " status=:s, status_reason=:r, text_masked=:t WHERE id=:id"),
+                         {"k": res["kind"], "dt": doc_type, "sf": res["source_format"], "c": res["ocr_confidence"],
+                          "s": res["status"], "r": (res["reason"] or "")[:255] or None, "t": res["text_masked"],
+                          "id": d["id"]})
+        audit.write("document.extract", actor="gateway", file_id=file_id, step="extract",
+                    input_ref=f"document:{d['id']}", result="ok" if res["status"] == "present" else "flagged",
+                    input_summary=f"format={res['source_format']} kind={res['kind']} type={doc_type} "
+                                  f"status={res['status']} ocr={res['ocr_confidence']}",
+                    reason=res["reason"])
+        if inv and res["status"] != "unreadable":
+            _save_invoice(file_id, f, d["id"], res, inv)
+    with db.engine().connect() as conn:
+        return [dict(r) for r in conn.execute(sql("SELECT * FROM documents WHERE file_id = :f"),
+                                              {"f": file_id}).mappings()]
+
+
+def _save_invoice(file_id: str, f: dict, doc_id: str, res: dict, inv: dict) -> None:
+    checks = validation.validate(inv, ocr_confidence=res["ocr_confidence"], request_type=f["type"],
+                                 received=f["received_at"].date())
+    failed = validation.failed_rules(checks)
+    with db.engine().begin() as conn:
+        conn.execute(sql(
+            "INSERT INTO invoices (id, doc_id, file_id, client_id, direction, supplier_token, buyer_token,"
+            " supplier_tax_id_token, iban_token, number, date, source_format, invoice_lines, ht_m, vat_m, timbre_m, ttc_m,"
+            " confidence, checks, created_at) VALUES (:id, :d, :f, :c, :dir, :st, :bt, :tt, :it, :n, :dt, :sf,"
+            " :l, :ht, :vat, :tim, :ttc, :conf, :chk, :t)"),
+            {"id": str(uuid.uuid4()), "d": doc_id, "f": file_id, "c": f["client_id"], "dir": inv.get("direction"),
+             "st": inv.get("seller_token"), "bt": inv.get("buyer_token"), "tt": inv.get("seller_tax_id_token"),
+             "it": inv.get("iban_token"), "n": (inv.get("number") or "")[:64] or None, "dt": inv.get("date"),
+             "sf": res["source_format"], "l": json.dumps(inv.get("lines") or [], ensure_ascii=False),
+             "ht": inv.get("ht_m"), "vat": inv.get("vat_m"), "tim": inv.get("timbre_m"), "ttc": inv.get("ttc_m"),
+             "conf": res["ocr_confidence"] if res["ocr_confidence"] is not None else 1.0,
+             "chk": json.dumps(checks, ensure_ascii=False), "t": _now()})
+    audit.write("invoice.validate", actor="agent", file_id=file_id, step="validate", input_ref=f"document:{doc_id}",
+                result="flagged" if failed else "ok",
+                input_summary=f"checks={len(checks)} failed={','.join(failed) or 'none'}")
+
+
+def _draft_and_propose(file_id: str, kind: str, items: list[dict], docs: list[dict], client: dict | None) -> None:
+    f = _file(file_id)
+    client_token = client["name_token"] if client else "[CLIENT]"
+    language = f["language"] or "fr"
+    with db.engine().connect() as conn:
+        invoices = [dict(r) for r in conn.execute(sql("SELECT i.*, d.filename FROM invoices i JOIN documents d"
+                                                      " ON d.id = i.doc_id WHERE i.file_id = :f"),
+                                                  {"f": file_id}).mappings()]
+    corrections, rules_fired = [], []
+    for inv in invoices:
+        for c in json.loads(inv["checks"]):
+            if not c["ok"]:
+                rules_fired.append({"invoice": inv["number"], "rule": c["rule"], "detail": c["detail"]})
+                # On photos an amount mismatch is more likely an OCR misread: accountant-only, not client-facing.
+                ocr_amount = inv["source_format"] == "photo" and c["rule"] in drafting.AMOUNT_RULES
+                if c["rule"] in drafting.CLIENT_FACING_RULES and not ocr_amount:
+                    corrections.append(f"facture {inv['number']} : {drafting.CLIENT_FACING_RULES[c['rule']]}")
+    present = [d for d in docs if d["status"] == "present"]
+    received = [f"{docs_mod.label(d['doc_type'])} ({FORMAT_FR.get(d['source_format'], 'fichier')})" for d in present]
+    type_label = docs_mod.TYPES["types"].get(f["type"] or "other")["label_fr"]
+    context = drafting.client_context(
+        client_token=client_token, language=language, script=drafting.script_of(f["body_masked"] or ""),
+        type_label=type_label, request_masked=f["body_masked"] or "", docs_received=received,
+        checklist=items, corrections=corrections)
+    try:
+        draft, source = drafting.draft_client_reply(file_id, context, language=language,
+                                                    client_token=client_token, checklist=items)
+    except drafting.DraftBlocked:
+        transition(file_id, State.NEEDS_HUMAN, reason="brouillon bloqué deux fois par le pare-feu")
+        return
+    # Accountant summary: masked file facts, including failed checks (accountant-facing).
+    summary_ctx = "\n".join(["<context>", f"Client : {client_token}", f"Demande : {type_label}",
+                             f"Langue du client : {language}",
+                             "Checklist : " + "; ".join(f"{i['label']}={i['status']}" for i in items),
+                             "Contrôles en échec : " + ("; ".join(f"{r['invoice']}:{r['rule']}" for r in rules_fired)
+                                                        or "aucun"),
+                             f"Projet de réponse : {draft.body[:800]}", "</context>"])
+    summary = drafting.summarize(file_id, summary_ctx)
+    final = drafting.rehydrate(file_id, draft)
+    transition(file_id, State.DRAFTED, reason="réponse préparée" if kind == "client_message" else "relance préparée")
+    why = {"plan": DEFAULT_PLAN, "draft_source": source,
+           "documents": [{"id": d["id"], "filename": d["filename"], "type": d["doc_type"], "status": d["status"],
+                          "format": d["source_format"]} for d in docs],
+           "checklist": items, "rules": rules_fired, "alerts": [], "summary": summary.lines}
+    gate.propose(file_id, kind, {"subject": final.subject, "body": final.body, "language": language,
+                                 "body_masked": draft.body}, why)
+    transition(file_id, State.WAITING_VALIDATION, reason="en attente de validation du comptable")
 
 
 def file_state(file_id: str) -> str | None:

@@ -5,6 +5,8 @@ import Login from './pages/Login.jsx'
 import Board from './pages/Board.jsx'
 import NewRequest from './pages/NewRequest.jsx'
 import AuditLog from './pages/AuditLog.jsx'
+import FileDetail from './pages/FileDetail.jsx'
+import Approval, { ApprovalList } from './pages/Approval.jsx'
 
 export default function App() {
   const me = useMe()
@@ -16,6 +18,9 @@ export default function App() {
         <Route index element={<Board />} />
         <Route path="nouvelle-demande" element={<NewRequest />} />
         <Route path="journal" element={<AuditLog />} />
+        <Route path="dossiers/:fileId" element={<FileDetail />} />
+        <Route path="validation" element={<ApprovalList />} />
+        <Route path="validation/:itemId" element={<Approval />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

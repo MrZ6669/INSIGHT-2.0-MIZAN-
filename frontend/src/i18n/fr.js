@@ -1,7 +1,7 @@
 // French UI labels. Plain words, no jargon.
 export const fr = {
   appName: 'MIZAN',
-  nav: { board: 'Tableau de bord', newRequest: 'Nouvelle demande', audit: "Journal d'audit", logout: 'Se déconnecter' },
+  nav: { board: 'Tableau de bord', approvals: 'À valider', newRequest: 'Nouvelle demande', audit: "Journal d'audit", logout: 'Se déconnecter' },
   login: { title: 'Connexion', username: 'Identifiant', password: 'Mot de passe', submit: 'Se connecter' },
   board: {
     title: 'Tableau de bord',
@@ -33,11 +33,36 @@ export const fr = {
     title: 'Nouvelle demande client',
     client: 'Client', noClient: '— Client inconnu —', channel: 'Canal',
     channels: { form: 'Formulaire', email: 'E-mail', photo: 'Photo' },
-    text: 'Message du client', submit: 'Envoyer à l’agent', sent: 'Demande enregistrée. L’agent la traite.',
-    open: 'Voir le tableau de bord',
+    text: 'Message du client', files: 'Pièces jointes (PDF, XML, photo)', submit: 'Envoyer à l’agent', sent: 'Demande enregistrée. L’agent la traite.',
+    open: 'Voir le dossier',
   },
   audit: {
     title: "Journal d'audit", verify: 'Vérifier la chaîne', intact: 'Chaîne intacte', broken: 'Chaîne rompue',
     empty: 'Aucune entrée.', loading: 'Chargement…', error: 'Impossible de charger le journal.',
+  },
+  file: {
+    request: 'Demande du client', checklist: 'Documents requis', documents: 'Documents reçus', invoice: 'Facture',
+    checks: 'Contrôles', messages: 'Messages', history: 'Historique', preview: 'Voir le document',
+    noDocs: 'Aucun document.', upload: 'Ajouter les documents reçus', uploadDone: 'Documents ajoutés, nouvelle vérification en cours.',
+    docStatus: { present: 'Présent', missing: 'Manquant', invalid: 'Invalide', unreadable: 'Illisible', pending: 'En cours' },
+    fields: { supplier: 'Fournisseur', buyer: 'Client', number: 'N°', date: 'Date', taxId: 'Matricule fiscal', iban: 'IBAN',
+      ht: 'Total HT', vat: 'TVA', timbre: 'Timbre fiscal', ttc: 'Total TTC', confidence: 'Confiance de lecture' },
+    directions: { sales: 'Vente', purchase: 'Achat', unknown: 'Inconnu' },
+  },
+  rules: {
+    FIELDS_PRESENT: 'Informations lisibles', TOTAL_MISMATCH: 'Total TTC cohérent', LINES_SUM: 'Somme des lignes',
+    VAT_SUM: 'Calcul de la TVA', VAT_RATE_UNUSUAL: 'Taux de TVA habituels', TAX_ID_MISSING: 'Matricule fiscal présent',
+    TAX_ID_MALFORMED: 'Format du matricule fiscal', DATE_FUTURE: 'Date non future', DATE_TOO_OLD: 'Date récente',
+    DATE_OUT_OF_PERIOD: 'Date dans la période', DATE_INVALID: 'Date lisible', XML_SCHEMA: 'Format XML valide',
+    LOW_CONFIDENCE: 'Lecture fiable',
+  },
+  approval: {
+    title: 'Messages à valider', empty: 'Aucun message en attente.', subject: 'Objet', body: 'Message',
+    approve: 'Approuver et envoyer', editApprove: 'Modifier puis approuver', reject: 'Rejeter',
+    rejectReason: 'Raison du rejet (obligatoire)', confirmReject: 'Confirmer le rejet', cancel: 'Annuler',
+    why: 'Pourquoi ?', plan: 'Étapes suivies', docsUsed: 'Documents utilisés', rulesFired: 'Contrôles en échec',
+    alerts: 'Alertes', summary: 'Résumé pour le comptable', none: 'Aucun', sent: 'Message approuvé et envoyé.',
+    rejected: 'Message rejeté.', kinds: { client_message: 'Réponse au client', reminder: 'Relance documents' },
+    source: { model: 'rédigé par l’IA (texte masqué)', template: 'modèle de secours' },
   },
 }

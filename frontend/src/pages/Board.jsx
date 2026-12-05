@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useFiles } from '../api/queries.js'
 import StatusBadge from '../components/StatusBadge.jsx'
 import { fr } from '../i18n/fr.js'
@@ -13,7 +14,7 @@ const COLUMNS = [
 
 function FileCard({ f }) {
   return (
-    <article className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <Link to={`/dossiers/${f.id}`} className="block space-y-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-600">
       <div className="flex items-start justify-between gap-2">
         <h3 className="font-semibold">{f.client_name ?? 'Client inconnu'}</h3>
         {f.urgency === 'high' && <span className="text-sm font-semibold text-red-700">⚑ {fr.urgency.high}</span>}
@@ -24,7 +25,7 @@ function FileCard({ f }) {
       </p>
       <StatusBadge state={f.state} />
       {f.state_reason && <p className="text-xs text-slate-500">{f.state_reason}</p>}
-    </article>
+    </Link>
   )
 }
 

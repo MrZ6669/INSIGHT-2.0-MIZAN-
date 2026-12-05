@@ -15,6 +15,7 @@ export default function Layout({ user }) {
         <span className="mr-6 text-xl font-bold text-teal-800">{fr.appName}</span>
         <nav className="flex gap-1">
           <NavLink to="/" end className={link}>{fr.nav.board}</NavLink>
+          <NavLink to="/validation" className={link}>{fr.nav.approvals}</NavLink>
           <NavLink to="/nouvelle-demande" className={link}>{fr.nav.newRequest}</NavLink>
           <NavLink to="/journal" className={link}>{fr.nav.audit}</NavLink>
         </nav>

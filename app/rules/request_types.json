@@ -1,12 +1,77 @@
 {
   "_status": "TODO(confirm): required-document lists to be confirmed by a mentor (expert-comptable).",
   "types": {
-    "vat_monthly": {"label_fr": "Déclaration TVA mensuelle", "required_docs": ["sales_invoices", "purchase_invoices", "bank_statement"]},
-    "payroll_cnss": {"label_fr": "Paie / déclaration CNSS", "required_docs": ["employee_list", "attendance_sheet", "previous_payslips"]},
-    "year_end_closing": {"label_fr": "Clôture annuelle", "required_docs": ["bank_statements_12m", "sales_invoices", "purchase_invoices", "inventory", "fixed_assets_list"]},
-    "bank_loan_file": {"label_fr": "Dossier de crédit bancaire", "required_docs": ["financial_statements", "tax_certificate", "cnss_certificate", "bank_statement"]},
-    "invoice_to_record": {"label_fr": "Facture à enregistrer", "required_docs": ["invoice"]},
-    "new_client_onboarding": {"label_fr": "Nouveau client", "required_docs": ["registre_commerce", "tax_id_card", "statuts", "manager_id"]},
-    "other": {"label_fr": "Autre demande", "required_docs": []}
+    "vat_monthly": {
+      "label_fr": "Déclaration TVA mensuelle",
+      "required_docs": [
+        "sales_invoice",
+        "purchase_invoice"
+      ]
+    },
+    "payroll_cnss": {
+      "label_fr": "Paie / déclaration CNSS",
+      "required_docs": [
+        "employee_list",
+        "attendance_sheet",
+        "previous_payslips"
+      ]
+    },
+    "year_end_closing": {
+      "label_fr": "Clôture annuelle",
+      "required_docs": [
+        "bank_statements_12m",
+        "sales_invoices",
+        "purchase_invoices",
+        "inventory",
+        "fixed_assets_list"
+      ]
+    },
+    "bank_loan_file": {
+      "label_fr": "Dossier de crédit bancaire",
+      "required_docs": [
+        "financial_statements",
+        "tax_certificate",
+        "cnss_certificate",
+        "bank_statement"
+      ]
+    },
+    "invoice_to_record": {
+      "label_fr": "Facture à enregistrer",
+      "required_docs": [
+        "invoice"
+      ]
+    },
+    "new_client_onboarding": {
+      "label_fr": "Nouveau client",
+      "required_docs": [
+        "registre_commerce",
+        "tax_id_card",
+        "statuts",
+        "manager_id"
+      ]
+    },
+    "other": {
+      "label_fr": "Autre demande",
+      "required_docs": []
+    }
+  },
+  "doc_labels_fr": {
+    "sales_invoice": "factures de vente",
+    "purchase_invoice": "factures d'achat",
+    "invoice": "facture",
+    "bank_statement": "relevé bancaire",
+    "employee_list": "liste du personnel",
+    "attendance_sheet": "état de présence",
+    "previous_payslips": "bulletins de paie précédents",
+    "bank_statements_12m": "relevés bancaires (12 mois)",
+    "inventory": "inventaire",
+    "fixed_assets_list": "liste des immobilisations",
+    "financial_statements": "états financiers",
+    "tax_certificate": "attestation fiscale",
+    "cnss_certificate": "attestation CNSS",
+    "registre_commerce": "registre de commerce",
+    "tax_id_card": "carte d'identification fiscale",
+    "statuts": "statuts",
+    "manager_id": "pièce d'identité du gérant"
   }
 }

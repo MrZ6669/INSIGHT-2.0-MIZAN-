@@ -1,0 +1,139 @@
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { useAddDocuments, useAudit, useFile } from '../api/queries.js'
+import DocPreview from '../components/DocPreview.jsx'
+import Draft, { isRtl } from '../components/Draft.jsx'
+import StatusBadge from '../components/StatusBadge.jsx'
+import { fr } from '../i18n/fr.js'
+
+const t = fr.file
+const tnd = (m) => (m == null ? '—' : `${(m / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 3 })} TND`)
+const DOC_ICON = { present: '✓', missing: '✗', invalid: '⚠', unreadable: '⚠', pending: '…' }
+
+function Invoice({ inv }) {
+  const f = t.fields
+  const rows = [[f.supplier, inv.supplier_display], [f.buyer, inv.buyer_display], [f.number, inv.number],
+    [f.date, inv.date], [f.taxId, inv.supplier_tax_id_display ?? '—'], [f.iban, inv.iban_display ?? '—'],
+    [f.ht, tnd(inv.ht_m)], [f.vat, tnd(inv.vat_m)], [f.timbre, tnd(inv.timbre_m)], [f.ttc, tnd(inv.ttc_m)]]
+  return (
+    <div className="space-y-3">
+      <p className="font-semibold">{t.invoice} · {t.directions[inv.direction] ?? inv.direction}</p>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+        {rows.map(([k, v]) => <div key={k} className="contents"><dt className="text-slate-500">{k}</dt><dd>{v}</dd></div>)}
+      </dl>
+      <ul className="space-y-1 text-sm">
+        {inv.checks.map((c) => (
+          <li key={c.rule} className={c.ok ? 'text-green-800' : 'font-medium text-amber-800'}>
+            {c.ok ? '✓' : '⚠'} {fr.rules[c.rule] ?? c.rule}{c.detail ? ` — ${c.detail}` : ''}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function Upload({ fileId }) {
+  const [files, setFiles] = useState([])
+  const add = useAddDocuments(fileId)
+  return (
+    <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4">
+      <p className="font-semibold">{t.upload}</p>
+      <input type="file" multiple accept=".pdf,.xml,.jpg,.jpeg,.png" onChange={(e) => setFiles([...e.target.files])} />
+      <button disabled={!files.length || add.isPending} onClick={() => add.mutate(files)}
+        className="ml-2 rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white disabled:opacity-40">Envoyer</button>
+      {add.isSuccess && <p className="text-green-800">✓ {t.uploadDone}</p>}
+      {add.isError && <p role="alert" className="text-red-700">{add.error.message}</p>}
+    </div>
+  )
+}
+
+export default function FileDetail() {
+  const { fileId } = useParams()
+  const file = useFile(fileId)
+  const audit = useAudit(fileId)
+  if (file.isLoading) return <p className="text-slate-500">Chargement…</p>
+  if (file.isError) return <p role="alert" className="text-red-700">Dossier introuvable.</p>
+  const f = file.data
+  const invoiceOf = (docId) => f.invoices.find((i) => i.doc_id === docId)
+  return (
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-bold">{f.client_name ?? 'Client inconnu'}</h1>
+        <StatusBadge state={f.state} />
+        {f.state_reason && <span className="text-sm text-slate-500">{f.state_reason}</span>}
+      </header>
+
+      <section className="grid gap-4 md:grid-cols-2">
+        <div className="rounded-2xl bg-white p-4 shadow-sm">
+          <h2 className="mb-2 font-semibold">{t.request}</h2>
+          <p className="text-sm text-slate-600">
+            {f.type ? fr.types[f.type] : '…'} · {fr.languages[f.language] ?? '…'} · {fr.urgency[f.urgency] ?? ''}
+          </p>
+          <p dir={isRtl(f.body) ? 'rtl' : 'ltr'} className="mt-2 whitespace-pre-wrap">{f.body}</p>
+        </div>
+        <div className="rounded-2xl bg-white p-4 shadow-sm">
+          <h2 className="mb-2 font-semibold">{t.checklist}</h2>
+          {f.required_docs.length === 0 && <p className="text-sm text-slate-500">{t.noDocs}</p>}
+          <ul className="space-y-1">
+            {f.required_docs.map((d) => (
+              <li key={d.doc_type} className={d.status === 'present' ? 'text-green-800' : 'font-medium text-amber-800'}>
+                {DOC_ICON[d.status]} {d.label} — {t.docStatus[d.status]}
+              </li>
+            ))}
+          </ul>
+          {f.state === 'WAITING_DOCS' && <div className="mt-3"><Upload fileId={f.id} /></div>}
+        </div>
+      </section>
+
+      {f.outbox.length > 0 && (
+        <section className="rounded-2xl bg-white p-4 shadow-sm">
+          <h2 className="mb-2 font-semibold">{t.messages}</h2>
+          {f.outbox.map((o) => (
+            <div key={o.id} className="mb-3 border-b border-slate-100 pb-3">
+              <p className="text-sm text-slate-500">
+                {fr.approval.kinds[o.kind] ?? o.kind} · {o.status}
+                {o.status === 'pending_approval' && <Link to={`/validation/${o.id}`} className="ml-2 font-semibold text-teal-700 underline">Valider →</Link>}
+              </p>
+              <Draft subject={o.payload.subject} body={o.payload.body} />
+            </div>
+          ))}
+        </section>
+      )}
+
+      <section className="space-y-4">
+        <h2 className="text-lg font-semibold">{t.documents}</h2>
+        {f.documents.length === 0 && <p className="text-slate-500">{t.noDocs}</p>}
+        {f.documents.map((d) => {
+          const inv = invoiceOf(d.id)
+          return (
+            <article key={d.id} className="grid gap-4 rounded-2xl bg-white p-4 shadow-sm md:grid-cols-2">
+              <div>
+                <p className="mb-2 font-medium">
+                  {DOC_ICON[d.status]} {d.filename} · {t.docStatus[d.status] ?? d.status}
+                  {d.ocr_confidence != null && ` · ${t.fields.confidence} ${Math.round(d.ocr_confidence * 100)} %`}
+                </p>
+                {d.status_reason && <p className="mb-2 text-sm text-amber-800">{d.status_reason}</p>}
+                <DocPreview doc={d} />
+              </div>
+              <div>{inv ? <Invoice inv={inv} /> : <p className="text-slate-500">Pas de facture extraite.</p>}</div>
+            </article>
+          )
+        })}
+      </section>
+
+      <section className="rounded-2xl bg-white p-4 shadow-sm">
+        <h2 className="mb-2 font-semibold">{t.history}</h2>
+        <ol className="space-y-1 text-sm">
+          {audit.data?.slice().reverse().map((e) => (
+            <li key={e.seq}>
+              <span className="text-slate-500">{new Date(e.ts).toLocaleTimeString('fr-FR', { timeZone: 'Africa/Tunis' })}</span>{' '}
+              <span className="font-mono">{e.action}</span> · {e.result}
+              {e.data_class && <span className="text-slate-500"> · {e.data_class} → {e.target}</span>}
+              {e.input_summary && <span className="text-slate-600"> · {e.input_summary}</span>}
+            </li>
+          ))}
+        </ol>
+      </section>
+    </div>
+  )
+}

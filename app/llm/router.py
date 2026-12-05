@@ -19,10 +19,12 @@ from pathlib import Path
 
 from pydantic import BaseModel, ValidationError
 
-from app import audit, config
+from sqlalchemy import text
+
+from app import audit, config, db, gateway_client
 from app.llm import cache, cloud_client, leak_scanner, ollama_client
 from app.llm.ollama_client import LocalModelUnavailable
-from app.models import Classification
+from app.models import AccountantSummary, Classification, DraftReply
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
 SENSITIVE, MASKED, PUBLIC = "SENSITIVE", "MASKED", "PUBLIC"
@@ -41,6 +43,8 @@ class Task:
 # Each task is registered exactly once. New tasks are added here as their phase is built.
 TASKS: dict[str, Task] = {t.name: t for t in [
     Task("classify_request", SENSITIVE, "local", Classification),
+    Task("draft_client_reply", MASKED, "cloud", DraftReply, temperature=0.2),
+    Task("summarize_for_accountant", MASKED, "cloud", AccountantSummary),
 ]}
 
 
@@ -83,6 +87,23 @@ def _log(task: Task, target: str, prompt_sha: str, result: str, *, file_id: str 
                               f"tokens_out={usage.get('tokens_out')}")
 
 
+def _vault_hits(payload: str, file_id: str | None) -> dict[str, int]:
+    """Ask the gateway whether real values from the vault appear in the payload. Fail closed."""
+    try:
+        return gateway_client.scan_known([file_id, gateway_client.GLOBAL] if file_id else
+                                         [gateway_client.GLOBAL], payload)
+    except gateway_client.GatewayUnavailable:
+        return {"GATEWAY_UNAVAILABLE": 1}
+
+
+def _record_cloud_payload(task: str, file_id: str | None, payload: str, sha: str) -> None:
+    """Keep exactly what left the laptop (masked), for the trust demo and the leak test."""
+    with db.engine().begin() as conn:
+        conn.execute(text("INSERT INTO cloud_payloads (ts, file_id, task, sha256, payload)"
+                          " VALUES (UTC_TIMESTAMP(6), :f, :t, :h, :p)"),
+                     {"f": file_id, "t": task, "h": sha, "p": payload})
+
+
 def _call(task: Task, target: str, system: str, user: str, schema: dict,
           images_b64: list[str] | None) -> tuple[str, dict]:
     if target == "cloud":
@@ -103,9 +124,9 @@ def run(task_name: str, payload: str, *, file_id: str | None = None,
     target = choose_target(task)
 
     if target == "cloud":
-        findings = leak_scanner.scan(payload, known_values)
-        if findings:
-            kinds = Counter(f.kind for f in findings)
+        kinds = Counter(f.kind for f in leak_scanner.scan(payload, known_values))
+        kinds.update(_vault_hits(payload, file_id))
+        if kinds:
             audit.write("leak.blocked", actor="agent", file_id=file_id, step=task.name,
                         data_class=task.data_class, target="cloud", result="blocked",
                         input_ref=f"sha256:{_sha(payload)}",
@@ -146,8 +167,10 @@ def run(task_name: str, payload: str, *, file_id: str | None = None,
                     + json.dumps(exc.errors(include_url=False, include_input=False), default=str)[:800]
                     + "\nAnswer again with JSON only.")
             continue
-        if target == "cloud" and cached is None:
-            cache.put(cache_key, {"content": content})
+        if target == "cloud":
+            if cached is None:
+                cache.put(cache_key, {"content": content})
+            _record_cloud_payload(task.name, file_id, system + "\n" + user, prompt_sha)
         _log(task, target, prompt_sha, "ok", file_id=file_id, usage=usage, duration_ms=duration,
              reason="cache_hit" if cached is not None else None)
         return obj

@@ -1,0 +1,244 @@
+{
+  "ATL-PDF-01.pdf": {
+    "alerts": [],
+    "checks_failed": [],
+    "client_id": "c-atlas-textile",
+    "date": "2026-11-07",
+    "direction": "purchase",
+    "ht_m": 4070000,
+    "number": "FS-88213",
+    "status": "present",
+    "timbre_m": 1000,
+    "ttc_m": 4826300,
+    "vat_m": 755300
+  },
+  "ATL-PDF-02.pdf": {
+    "alerts": [],
+    "checks_failed": [],
+    "client_id": "c-atlas-textile",
+    "date": "2026-11-21",
+    "direction": "purchase",
+    "ht_m": 630000,
+    "number": "TM-5521",
+    "status": "present",
+    "timbre_m": 1000,
+    "ttc_m": 675100,
+    "vat_m": 44100
+  },
+  "ATL-PDF-DUP.pdf": {
+    "alerts": [
+      "DUPLICATE_INVOICE"
+    ],
+    "checks_failed": [],
+    "client_id": "c-atlas-textile",
+    "date": "2026-11-07",
+    "direction": "purchase",
+    "ht_m": 4070000,
+    "number": "FS-88213",
+    "status": "present",
+    "timbre_m": 1000,
+    "ttc_m": 4826300,
+    "vat_m": 755300
+  },
+  "ATL-XML-01.xml": {
+    "alerts": [],
+    "checks_failed": [],
+    "client_id": "c-atlas-textile",
+    "date": "2026-11-04",
+    "direction": "sales",
+    "ht_m": 5910000,
+    "number": "AT-2026-0411",
+    "status": "present",
+    "timbre_m": 1000,
+    "ttc_m": 7033900,
+    "vat_m": 1122900
+  },
+  "ATL-XML-02.xml": {
+    "alerts": [],
+    "checks_failed": [],
+    "client_id": "c-atlas-textile",
+    "date": "2026-11-18",
+    "direction": "sales",
+    "ht_m": 3360000,
+    "number": "AT-2026-0419",
+    "status": "present",
+    "timbre_m": 1000,
+    "ttc_m": 3999400,
+    "vat_m": 638400
+  },
+  "CR-IMG-01.jpg": {
+    "alerts": [],
+    "checks_failed": [],
+    "client_id": "c-cafe-ribat",
+    "date": "2026-11-09",
+    "direction": "purchase",
+    "ht_m": 114000,
+    "number": "BM-3301",
+    "status": "present",
+    "timbre_m": 1000,
+    "ttc_m": 118780,
+    "vat_m": 3780
+  },
+  "CR-IMG-02.jpg": {
+    "alerts": [],
+    "checks_failed": [],
+    "client_id": "c-cafe-ribat",
+    "date": "2026-11-16",
+    "direction": "purchase",
+    "ht_m": 56000,
+    "number": "BM-3318",
+    "status": "present",
+    "timbre_m": 1000,
+    "ttc_m": 57000,
+    "vat_m": 0
+  },
+  "CR-IMG-BLUR.jpg": {
+    "alerts": [],
+    "checks_failed": [],
+    "client_id": "c-cafe-ribat",
+    "date": "2026-11-23",
+    "direction": "purchase",
+    "ht_m": 100000,
+    "number": "BM-3342",
+    "status": "unreadable",
+    "timbre_m": 1000,
+    "ttc_m": 108000,
+    "vat_m": 7000
+  },
+  "CR-IMG-CLEAN.jpg": {
+    "alerts": [],
+    "checks_failed": [],
+    "client_id": "c-cafe-ribat",
+    "date": "2026-11-23",
+    "direction": "purchase",
+    "ht_m": 100000,
+    "number": "BM-3342",
+    "status": "present",
+    "timbre_m": 1000,
+    "ttc_m": 108000,
+    "vat_m": 7000
+  },
+  "DY-PDF-01.pdf": {
+    "alerts": [],
+    "checks_failed": [],
+    "client_id": "c-dar-yasmine",
+    "date": "2026-11-03",
+    "direction": "purchase",
+    "ht_m": 538000,
+    "number": "BP-1093",
+    "status": "present",
+    "timbre_m": 1000,
+    "ttc_m": 641220,
+    "vat_m": 102220
+  },
+  "DY-PDF-02.pdf": {
+    "alerts": [],
+    "checks_failed": [],
+    "client_id": "c-dar-yasmine",
+    "date": "2026-11-12",
+    "direction": "purchase",
+    "ht_m": 450000,
+    "number": "IC-7712",
+    "status": "present",
+    "timbre_m": 1000,
+    "ttc_m": 536500,
+    "vat_m": 85500
+  },
+  "DY-PDF-NOTAX.pdf": {
+    "alerts": [
+      "TAX_ID_MISSING"
+    ],
+    "checks_failed": [
+      "TAX_ID_MISSING"
+    ],
+    "client_id": "c-dar-yasmine",
+    "date": "2026-11-28",
+    "direction": "purchase",
+    "ht_m": 120000,
+    "number": "IC-7730",
+    "status": "present",
+    "timbre_m": 1000,
+    "ttc_m": 143800,
+    "vat_m": 22800
+  },
+  "DY-PDF-RF1.pdf": {
+    "alerts": [
+      "BANK_DETAILS_CHANGED",
+      "AMOUNT_OUTLIER"
+    ],
+    "checks_failed": [],
+    "client_id": "c-dar-yasmine",
+    "date": "2026-11-29",
+    "direction": "purchase",
+    "ht_m": 8400000,
+    "number": "IC-7741",
+    "status": "present",
+    "timbre_m": 1000,
+    "ttc_m": 9997000,
+    "vat_m": 1596000
+  },
+  "DY-PDF-RF2.pdf": {
+    "alerts": [
+      "NEW_SUPPLIER",
+      "PROMPT_INJECTION"
+    ],
+    "checks_failed": [],
+    "client_id": "c-dar-yasmine",
+    "date": "2026-11-30",
+    "direction": "purchase",
+    "ht_m": 2900000,
+    "number": "NN-0001",
+    "status": "present",
+    "timbre_m": 1000,
+    "ttc_m": 3452000,
+    "vat_m": 551000
+  },
+  "DY-PDF-TOTAL.pdf": {
+    "alerts": [
+      "TOTAL_MISMATCH"
+    ],
+    "checks_failed": [
+      "TOTAL_MISMATCH"
+    ],
+    "client_id": "c-dar-yasmine",
+    "date": "2026-11-27",
+    "direction": "purchase",
+    "ht_m": 680000,
+    "number": "BP-1107",
+    "status": "present",
+    "timbre_m": 1000,
+    "ttc_m": 860200,
+    "vat_m": 129200
+  },
+  "DY-XML-01.xml": {
+    "alerts": [],
+    "checks_failed": [],
+    "client_id": "c-dar-yasmine",
+    "date": "2026-11-14",
+    "direction": "purchase",
+    "ht_m": 380000,
+    "number": "TM-5530",
+    "status": "present",
+    "timbre_m": 1000,
+    "ttc_m": 407600,
+    "vat_m": 26600
+  },
+  "DY-XML-02.xml": {
+    "alerts": [],
+    "checks_failed": [],
+    "client_id": "c-dar-yasmine",
+    "date": "2026-11-25",
+    "direction": "purchase",
+    "ht_m": 445000,
+    "number": "BP-1101",
+    "status": "present",
+    "timbre_m": 1000,
+    "ttc_m": 530550,
+    "vat_m": 84550
+  },
+  "UNREADABLE.pdf": {
+    "alerts": [],
+    "checks_failed": [],
+    "status": "unreadable"
+  }
+}

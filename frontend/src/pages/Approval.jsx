@@ -1,0 +1,100 @@
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useApprove, useOutbox, useOutboxItem, useReject } from '../api/queries.js'
+import Draft from '../components/Draft.jsx'
+import WhyPanel from '../components/WhyPanel.jsx'
+import { fr } from '../i18n/fr.js'
+
+const t = fr.approval
+
+export function ApprovalList() {
+  const items = useOutbox()
+  if (items.isLoading) return <p className="text-slate-500">Chargement…</p>
+  if (items.isError) return <p role="alert" className="text-red-700">Impossible de charger les messages.</p>
+  return (
+    <section>
+      <h1 className="mb-4 text-2xl font-bold">{t.title}</h1>
+      {items.data.length === 0 && <p className="text-slate-500">{t.empty}</p>}
+      <ul className="space-y-3">
+        {items.data.map((i) => (
+          <li key={i.id}>
+            <Link to={`/validation/${i.id}`} className="block rounded-xl border border-slate-200 bg-white p-4 hover:border-teal-600">
+              <p className="font-semibold">{i.client_name ?? 'Client inconnu'} — {t.kinds[i.kind] ?? i.kind}</p>
+              <p className="truncate text-sm text-slate-600">{i.payload.subject}</p>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+export function ApprovalView({ item }) {
+  const [draft, setDraft] = useState({ subject: item.payload.subject, body: item.payload.body })
+  const [rejecting, setRejecting] = useState(false)
+  const [reason, setReason] = useState('')
+  const approve = useApprove()
+  const reject = useReject()
+  const navigate = useNavigate()
+  const busy = approve.isPending || reject.isPending
+  const edited = draft.subject !== item.payload.subject || draft.body !== item.payload.body
+  const pending = item.status === 'pending_approval'
+  const done = () => navigate(`/dossiers/${item.file_id}`)
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-3">
+      <section className="space-y-4 lg:col-span-2">
+        <h1 className="text-2xl font-bold">{t.kinds[item.kind] ?? item.kind}</h1>
+        <div className="rounded-2xl bg-white p-4 shadow-sm">
+          <Draft subject={draft.subject} body={draft.body} editable={pending} onChange={setDraft} />
+        </div>
+        {(approve.isError || reject.isError) && (
+          <p role="alert" className="text-red-700">{(approve.error || reject.error).message}</p>
+        )}
+        {pending && !rejecting && (
+          <div className="flex flex-wrap gap-3">
+            <button disabled={busy || edited} onClick={() => approve.mutate({ id: item.id }, { onSuccess: done })}
+              className="rounded-lg bg-teal-700 px-5 py-3 font-semibold text-white disabled:opacity-40">
+              ✓ {t.approve}
+            </button>
+            <button disabled={busy || !edited} onClick={() => approve.mutate({ id: item.id, ...draft }, { onSuccess: done })}
+              className="rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white disabled:opacity-40">
+              ✎ {t.editApprove}
+            </button>
+            <button disabled={busy} onClick={() => setRejecting(true)}
+              className="rounded-lg border border-red-700 px-5 py-3 font-semibold text-red-700 disabled:opacity-40">
+              ✗ {t.reject}
+            </button>
+          </div>
+        )}
+        {pending && rejecting && (
+          <div className="space-y-2 rounded-2xl border border-red-200 bg-red-50 p-4">
+            <label className="block">
+              <span className="text-sm">{t.rejectReason}</span>
+              <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+            </label>
+            <div className="flex gap-3">
+              <button disabled={busy || reason.trim().length < 3}
+                onClick={() => reject.mutate({ id: item.id, reason: reason.trim() }, { onSuccess: done })}
+                className="rounded-lg bg-red-700 px-5 py-3 font-semibold text-white disabled:opacity-40">
+                {t.confirmReject}
+              </button>
+              <button onClick={() => setRejecting(false)} className="rounded-lg px-5 py-3">{t.cancel}</button>
+            </div>
+          </div>
+        )}
+        {!pending && <p className="text-slate-600">Statut : {item.status}{item.approved_by ? ` · par ${item.approved_by}` : ''}</p>}
+      </section>
+      <WhyPanel why={item.why} />
+    </div>
+  )
+}
+
+export default function Approval() {
+  const { itemId } = useParams()
+  const item = useOutboxItem(itemId)
+  if (item.isLoading) return <p className="text-slate-500">Chargement…</p>
+  if (item.isError) return <p role="alert" className="text-red-700">Message introuvable.</p>
+  return <ApprovalView key={item.data.id} item={item.data} />
+}

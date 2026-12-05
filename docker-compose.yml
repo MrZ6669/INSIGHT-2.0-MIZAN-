@@ -29,8 +29,10 @@ services:
       MYSQL_HOST: mysql
       MYSQL_GATEWAY_PASSWORD: ${MYSQL_GATEWAY_PASSWORD}
       VAULT_DB: vault
+      RAW_DIR: /srv/raw
     volumes:
       - ./data/samples:/srv/data/samples:ro
+      - raw_docs:/srv/raw              # raw uploaded documents: only the gateway sees them
     networks: [sensitive]
     depends_on:
       mysql: {condition: service_healthy}
@@ -90,5 +92,6 @@ networks:
 volumes:
   mysql_data: {}
   llm_cache: {}
+  raw_docs: {}
   ollama_models:
     external: true

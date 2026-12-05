@@ -5,7 +5,8 @@ the documents, extracts and validates them, and drafts a reply. **An accountant 
 anything is sent, and every step goes into a hash-chained audit log.
 All data is fictitious. Full spec: `docs/MASTER_PROMPT.md`.
 
-> Status: **Phase 1 (skeleton)**. Intake → local classification → document checklist → board, audit log + verify.
+> Status: **Phase 2**. Intake with attachments → local classification → document extraction (TEIF XML, PDF, photo OCR)
+> → validation rules → masked draft + summary (Gemini) → accountant approval → simulated send. Audit log + verify.
 
 ## Run it (demo)
 
@@ -15,6 +16,18 @@ docker volume inspect ollama_models   # the model qwen3.5:4b must already be in 
 docker compose up -d --build
 open http://localhost:8000            # log in as "comptable" with ACCOUNTANT_PASSWORD
 ```
+
+## Fictitious dataset
+
+```bash
+.venv/bin/python data/generator/generate.py   # -> data/samples/generated/ (git-ignored), fixed seed
+```
+18 invoices (clean PDFs, TEIF-inspired XML, photos, a wrong total, a duplicate, a changed IBAN + outlier,
+a hidden instruction, a missing tax id, an unreadable file), 6 request e-mails (fr/ar/darija), supplier
+master data. Expected results: `data/expected/expected.json`. All names, tax ids and IBANs are invented.
+
+Demo scenario 1 (browser): Nouvelle demande → client "Atlas Textile Demo SA (fictitious)" → attach
+`ATL-XML-01.xml` and `ATL-PDF-01.pdf` → the file reaches "À valider" → À valider → Approuver et envoyer.
 
 ## Development
 
@@ -63,8 +76,17 @@ fallback. SENSITIVE answers are never cached.
   `X-Requested-With: insight-ui` header on every state-changing call (CSRF).
 - No secrets in the repo: `.env` is git-ignored, and gitleaks runs in pre-commit.
 
-## Known limits (Phase 1)
+## Where the accountant validates
 
-- Document upload, extraction, drafting, approval/outbox, red flags and Copilot come in phases 2–3.
+Every client message is an outbox item `pending_approval`. Only `POST /api/outbox/{id}/approve` (accountant
+session + CSRF header) can approve it, and `gate.send()` refuses anything not approved by a named
+accountant. The refusal is logged (`outbox.send · blocked`). The agent and the Copilot have no approve or send tool.
+
+## Known limits (Phase 2)
+
+- Red flags, e-invoicing radar, internal notes, injection handling and Copilot come in phase 3.
+- The planner uses a fixed default plan (`plan.default` in the log). `plan_file` on the cloud comes later.
+- OCR can misread digits on photos. An amount mismatch on a photo is shown to the accountant but never
+  put in a client message. A vision cross-check with the local model is planned.
 - Client display names are stored in `insight.clients` (fictitious master data). Tokens are used for cloud payloads.
 - The session cookie is not `Secure` because the demo runs on http://localhost.

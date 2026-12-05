@@ -1,1 +1,4 @@
 @import "tailwindcss";
+
+/* Arabic text: a system Arabic font for now; TODO: self-host Noto Sans Arabic (phase 3). */
+.font-arabic { font-family: "Noto Sans Arabic", "Segoe UI", Tahoma, sans-serif; }

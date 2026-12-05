@@ -36,6 +36,13 @@ def calls(monkeypatch):
     return seen
 
 
+@pytest.fixture(autouse=True)
+def no_gateway(monkeypatch):
+    """The gateway is not reachable from host tests: its vault scan reports nothing."""
+    from app import gateway_client
+    monkeypatch.setattr(gateway_client, "scan_known", lambda scopes, text: {})
+
+
 @pytest.fixture()
 def masked_task(monkeypatch, tmp_path, settings_patch):
     monkeypatch.setitem(router.TASKS, "echo_masked", Task("echo_masked", "MASKED", "cloud", Echo))
@@ -110,3 +117,19 @@ def test_invalid_json_retried_then_raises(monkeypatch):
 def test_cloud_client_refuses_sensitive():
     with pytest.raises(cloud_client.SensitiveDataRefused):
         cloud_client.generate("s", "u", {}, data_class="SENSITIVE")
+
+
+def test_vault_value_found_by_gateway_blocks_cloud(calls, masked_task, monkeypatch):
+    from app import gateway_client
+    monkeypatch.setattr(gateway_client, "scan_known", lambda scopes, text: {"SUPPLIER": 1})
+    assert router.run("echo_masked", "texte", file_id="f-vault").answer == "local"
+    assert calls["cloud"] == 0
+
+
+def test_gateway_down_blocks_cloud(calls, masked_task, monkeypatch):
+    from app import gateway_client
+
+    def down(scopes, text):
+        raise gateway_client.GatewayUnavailable("x")
+    monkeypatch.setattr(gateway_client, "scan_known", down)
+    assert router.run("echo_masked", "texte").answer == "local"

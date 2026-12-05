@@ -31,3 +31,14 @@ class RequestIn(BaseModel):
 class LoginIn(BaseModel):
     username: str = Field(max_length=64)
     password: str = Field(max_length=256)
+
+
+class DraftReply(BaseModel):
+    """Output of `draft_client_reply` (cloud, masked)."""
+    subject: str = Field(max_length=150)
+    body: str = Field(min_length=10, max_length=3000)
+
+
+class AccountantSummary(BaseModel):
+    """Output of `summarize_for_accountant` (cloud, masked). French, 5 lines max."""
+    lines: list[str] = Field(min_length=1, max_length=5)

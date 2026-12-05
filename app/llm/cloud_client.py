@@ -56,4 +56,6 @@ def generate(system: str, user: str, schema: dict, *, data_class: str,
         except Exception as exc:  # network errors, timeouts
             last_exc = exc
             break
+    if isinstance(last_exc, errors.APIError):
+        raise CloudUnavailable(f"http_{last_exc.code}")  # status code only: never the request or the key
     raise CloudUnavailable(type(last_exc).__name__ if last_exc else "unknown")

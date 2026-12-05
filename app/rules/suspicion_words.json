@@ -1,0 +1,6 @@
+{
+  "_note": "Words that must never appear in anything a client could receive (suspicion firewall, section 9.5).",
+  "words": ["suspicion", "suspect", "suspecte", "fraude", "fraud", "frauduleux", "blanchiment", "money laundering",
+            "ctaf", "soupçon", "soupcon", "déclaration de soupçon", "alerte interne", "internal note",
+            "شبهة", "تبييض الأموال", "غسيل الأموال", "احتيال"]
+}

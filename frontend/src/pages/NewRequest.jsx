@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link } from 'react-router-dom'
 import { useClients, useCreateRequest } from '../api/queries.js'
@@ -8,9 +9,13 @@ const t = fr.newRequest
 export default function NewRequest() {
   const clients = useClients()
   const create = useCreateRequest()
+  const [files, setFiles] = useState([])
+  const [inputKey, setInputKey] = useState(0)
   const { register, handleSubmit, reset } = useForm({ defaultValues: { client_id: '', channel: 'form', text: '' } })
   const onSubmit = (v) =>
-    create.mutate({ ...v, client_id: v.client_id || null }, { onSuccess: () => reset() })
+    create.mutate({ ...v, files }, {
+      onSuccess: () => { reset(); setFiles([]); setInputKey((k) => k + 1) },
+    })
 
   return (
     <section className="max-w-2xl">
@@ -34,9 +39,15 @@ export default function NewRequest() {
           <textarea {...register('text', { required: true })} rows={6} dir="auto"
             className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
         </label>
+        <label className="block">
+          <span className="text-sm text-slate-600">{t.files}</span>
+          <input key={inputKey} type="file" multiple accept=".pdf,.xml,.jpg,.jpeg,.png"
+            onChange={(e) => setFiles([...e.target.files])} className="mt-1 block" />
+          {files.length > 0 && <span className="text-sm text-slate-500">{files.length} fichier(s)</span>}
+        </label>
         {create.isError && <p role="alert" className="text-sm text-red-700">{create.error.message}</p>}
         {create.isSuccess && (
-          <p className="text-sm text-green-800">✓ {t.sent} <Link to="/" className="underline">{t.open}</Link></p>
+          <p className="text-sm text-green-800">✓ {t.sent} <Link to={`/dossiers/${create.data.file_id}`} className="underline">{t.open}</Link></p>
         )}
         <button disabled={create.isPending}
           className="rounded-lg bg-teal-700 px-6 py-3 font-semibold text-white disabled:opacity-50">
