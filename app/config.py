@@ -46,7 +46,8 @@ def load() -> Settings:
         ollama_url=_env("OLLAMA_URL", "http://ollama:11434").rstrip("/"),
         ollama_model=_env("OLLAMA_MODEL", "qwen3.5:4b"),
         gemini_api_key=_env("GEMINI_API_KEY"),
-        gemini_model=_env("GEMINI_MODEL"),
+        # Gemini model ids are lowercase ("gemini-4-hydrogen"); "Gemini-4-Hydrogen" gets HTTP 400.
+        gemini_model=_env("GEMINI_MODEL").lower(),
         gemini_thinking_level=_env("GEMINI_THINKING_LEVEL", "LOW").upper(),
         mysql_host=_env("MYSQL_HOST", "mysql"),
         mysql_port=int(_env("MYSQL_PORT", "3306")),
