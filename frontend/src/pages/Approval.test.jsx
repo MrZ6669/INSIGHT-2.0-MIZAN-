@@ -42,3 +42,11 @@ test('"modifier puis approuver" is only enabled after an edit', () => {
   expect(editBtn).toBeEnabled()
   expect(screen.getByRole('button', { name: /Approuver et envoyer/ })).toBeDisabled()
 })
+
+test('sending without approval shows the server refusal', async () => {
+  setup(() => Promise.resolve(new Response(JSON.stringify({ detail: 'Envoi refusé : not approved' }),
+    { status: 403, headers: { 'content-type': 'application/json' } })))
+  fireEvent.click(screen.getByRole('button', { name: /envoyer sans validation/ }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Envoi refusé')
+  expect(globalThis.fetch).toHaveBeenCalledWith('/api/outbox/o1/send', expect.objectContaining({ method: 'POST' }))
+})

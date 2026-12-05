@@ -5,9 +5,34 @@ The model id comes from GEMINI_MODEL in .env; never hard-code it.
 """
 from __future__ import annotations
 
+import re
 import time
 
 from app import config
+
+# After a DAILY quota error, calling again is pointless until Google's retryDelay has passed.
+# Meanwhile calls fail at once (no network), so the router goes straight to the cache or local model.
+_paused_until = 0.0
+DEFAULT_PAUSE_S = 3600.0
+
+
+def pause_remaining() -> int:
+    """Seconds left in a quota pause (0 when the cloud may be called)."""
+    return max(0, int(_paused_until - time.monotonic()))
+
+
+def reset_pause() -> None:
+    global _paused_until
+    _paused_until = 0.0
+
+
+def _daily_quota_pause(exc: Exception) -> float | None:
+    """Pause length in seconds if `exc` is a per-day quota 429, else None."""
+    text = str(exc)
+    if getattr(exc, "code", None) != 429 or "PerDay" not in text:
+        return None
+    m = re.search(r"retryDelay'?\"?:\s*'?\"?(\d+(?:\.\d+)?)s", text)
+    return float(m.group(1)) if m else DEFAULT_PAUSE_S
 
 
 class CloudUnavailable(RuntimeError):
@@ -23,6 +48,9 @@ def generate(system: str, user: str, schema: dict, *, data_class: str,
     """One JSON-constrained call. Retries once with backoff on 429/5xx. Returns (text, usage)."""
     if data_class not in ("MASKED", "PUBLIC"):
         raise SensitiveDataRefused(data_class)
+    global _paused_until
+    if pause_remaining():
+        raise CloudUnavailable(f"quota_paused_{pause_remaining()}s")
     s = config.settings
     if not s.gemini_api_key or not s.gemini_model:
         raise CloudUnavailable("GEMINI_API_KEY or GEMINI_MODEL missing")
@@ -49,6 +77,10 @@ def generate(system: str, user: str, schema: dict, *, data_class: str,
             return resp.text or "", usage
         except errors.APIError as exc:
             last_exc = exc
+            pause = _daily_quota_pause(exc)
+            if pause is not None:
+                _paused_until = time.monotonic() + pause
+                raise CloudUnavailable("http_429_daily_quota") from None
             if attempt == 0 and (exc.code == 429 or (exc.code or 0) >= 500):
                 time.sleep(2)
                 continue

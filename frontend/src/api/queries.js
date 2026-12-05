@@ -78,12 +78,16 @@ export const useSendDirect = () => useOutboxAction('send')
 
 export const previewUrl = (docId) => `/api/documents/${docId}/preview`
 
-export const useAudit = (fileId) =>
-  useQuery({
-    queryKey: ['audit', fileId ?? 'all'],
-    queryFn: () => api(`/audit${fileId ? `?file_id=${encodeURIComponent(fileId)}` : ''}`),
+// `filters` is a file id (string) or an object {file_id, actor, action, result, data_class}.
+export const useAudit = (filters) => {
+  const f = typeof filters === 'string' ? { file_id: filters } : (filters ?? {})
+  const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString()
+  return useQuery({
+    queryKey: ['audit', qs || 'all'],
+    queryFn: () => api(`/audit${qs ? `?${qs}` : ''}`),
     refetchInterval: 5000,
   })
+}
 
 export const useVerifyChain = () => useMutation({ mutationFn: () => api('/audit/verify') })
 

@@ -23,8 +23,36 @@ function CloudPayloads() {
   )
 }
 
+const FILTERS = [
+  ['actor', 'Acteur', ['agent', 'accountant', 'copilot', 'system', 'gateway']],
+  ['result', 'Résultat', ['ok', 'error', 'blocked', 'flagged']],
+  ['data_class', 'Données', ['SENSITIVE', 'MASKED', 'PUBLIC']],
+  ['action', 'Action', ['llm.', 'outbox.', 'state.', 'alert.', 'copilot.', 'injection.', 'export.']],
+]
+
+function FilterBar({ value, onChange }) {
+  return (
+    <div className="mb-4 flex flex-wrap items-end gap-3">
+      {FILTERS.map(([key, label, options]) => (
+        <label key={key} className="text-sm">
+          <span className="block text-slate-600">{label}</span>
+          <select value={value[key] ?? ''} onChange={(e) => onChange({ ...value, [key]: e.target.value })}
+            className="rounded-lg border border-slate-300 px-2 py-1">
+            <option value="">Tous</option>
+            {options.map((o) => <option key={o} value={o}>{o}</option>)}
+          </select>
+        </label>
+      ))}
+      {Object.values(value).some(Boolean) && (
+        <button onClick={() => onChange({})} className="rounded-lg px-2 py-1 text-sm text-teal-700 underline">Effacer les filtres</button>
+      )}
+    </div>
+  )
+}
+
 export default function AuditLog() {
-  const entries = useAudit()
+  const [filters, setFilters] = useState({})
+  const entries = useAudit(filters)
   const verify = useVerifyChain()
   return (
     <section>
@@ -41,6 +69,7 @@ export default function AuditLog() {
         )}
       </div>
       <CloudPayloads />
+      <FilterBar value={filters} onChange={setFilters} />
       {entries.isLoading && <p className="text-slate-500">{t.loading}</p>}
       {entries.isError && <p role="alert" className="text-red-700">{t.error}</p>}
       {entries.data?.length === 0 && <p className="text-slate-500">{t.empty}</p>}

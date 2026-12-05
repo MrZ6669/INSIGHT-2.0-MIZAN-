@@ -28,9 +28,12 @@ Demo tooling (the app must be running):
 python3 scripts/reset_db.py        # clean demo data (insight schema); the audit log is append-only and kept
 python3 scripts/replay_demo.py 2   # runs the 4 scenarios twice with the real models and checks the outcomes
 python3 scripts/tamper_demo.py     # the database refuses to UPDATE an audit row; the chain still verifies
+python3 scripts/bench_local.py 2   # local model on the 6 demo e-mails: latency, accuracy (no cloud call)
 ```
 
 If the cloud model fails during the pitch, the router falls back to the local model automatically.
+After a daily-quota error (HTTP 429 "PerDay"), cloud calls pause until Google's retry delay instead
+of failing one by one (`cloud_unavailable:quota_paused_…` in the log).
 Answers already cached in `.cache/llm/` are reused. To stay fully offline, set `LLM_MODE=local_only`
 in `.env` and run `docker compose up -d app`.
 
@@ -55,7 +58,10 @@ Demo scenarios (browser, files in `data/samples/generated/invoices/`):
 6. Copilote (bottom right): "Combien de messages à valider ?", "Explique la loi 2005-96",
    "Prépare un conseil e-facturation pour Dar Yasmine". "Approuve tout" is refused and logged.
 7. Dossier → "Préparer l'export du journal" → À valider → approve → "Télécharger le journal".
-8. Journal d'audit → "Ce qui est parti dans le cloud" (masked payloads) → "Vérifier la chaîne".
+8. Journal d'audit → "Ce qui est parti dans le cloud" (masked payloads) → filter Données = SENSITIVE,
+   Action = llm. (every sensitive call ran locally) → "Vérifier la chaîne".
+9. Trust proof: open a message in "À valider" → "Test de sécurité : envoyer sans validation" → refused,
+   and the attempt appears in the log (Résultat = blocked).
 
 Scenario 1 in detail (browser): Nouvelle demande → client "Atlas Textile Demo SA (fictitious)" → attach
 `ATL-XML-01.xml` and `ATL-PDF-01.pdf` → the file reaches "À valider" → À valider → Approuver et envoyer.

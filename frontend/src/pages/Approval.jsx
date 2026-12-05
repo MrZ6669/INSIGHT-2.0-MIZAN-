@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useApprove, useOutbox, useOutboxItem, useReject } from '../api/queries.js'
+import { useApprove, useOutbox, useOutboxItem, useReject, useSendDirect } from '../api/queries.js'
 import Draft from '../components/Draft.jsx'
 import WhyPanel from '../components/WhyPanel.jsx'
 import { fr } from '../i18n/fr.js'
@@ -26,6 +26,21 @@ export function ApprovalList() {
         ))}
       </ul>
     </section>
+  )
+}
+
+// Trust demo: asks the server to send WITHOUT approval. The server refuses and logs it.
+function SendWithoutApproval({ id }) {
+  const send = useSendDirect()
+  return (
+    <div className="rounded-xl border border-dashed border-slate-300 p-3 text-sm">
+      <button onClick={() => send.mutate({ id })} disabled={send.isPending}
+        className="font-semibold text-slate-600 underline disabled:opacity-40">
+        Test de sécurité : envoyer sans validation
+      </button>
+      {send.isError && <p role="alert" className="mt-1 font-semibold text-red-700">⛔ {send.error.message} (tentative enregistrée dans le journal)</p>}
+      {send.isSuccess && <p className="mt-1 font-semibold text-red-700">Envoyé sans validation : ce cas ne doit jamais arriver.</p>}
+    </div>
   )
 }
 
@@ -84,6 +99,7 @@ export function ApprovalView({ item }) {
             </div>
           </div>
         )}
+        {pending && <SendWithoutApproval id={item.id} />}
         {!pending && <p className="text-slate-600">Statut : {item.status}{item.approved_by ? ` · par ${item.approved_by}` : ''}</p>}
       </section>
       <WhyPanel why={item.why} />

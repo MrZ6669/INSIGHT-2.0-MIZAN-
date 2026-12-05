@@ -99,11 +99,18 @@ def write(action: str, *, actor: str = "agent", result: str = "ok", actor_id: st
     return row
 
 
-def recent(limit: int = 200, file_id: str | None = None) -> list[dict[str, Any]]:
-    """Latest entries first, optionally for one file."""
-    where, params = "", {"limit": limit}
-    if file_id:
-        where, params["file_id"] = "WHERE file_id = :file_id", file_id
+def recent(limit: int = 200, file_id: str | None = None, *, actor: str | None = None, action: str | None = None,
+           result: str | None = None, data_class: str | None = None) -> list[dict[str, Any]]:
+    """Latest entries first. Optional filters: file, actor, action prefix (e.g. "llm."), result, data class."""
+    conds, params = [], {"limit": limit}
+    for col, val in (("file_id", file_id), ("actor", actor), ("result", result), ("data_class", data_class)):
+        if val:
+            conds.append(f"{col} = :{col}")
+            params[col] = val
+    if action:
+        conds.append("action LIKE :action")
+        params["action"] = action.replace("%", "").replace("_", r"\_") + "%"
+    where = ("WHERE " + " AND ".join(conds)) if conds else ""
     with db.engine().connect() as conn:
         rows = conn.execute(text(f"SELECT * FROM {table()} {where} ORDER BY seq DESC LIMIT :limit"),
                             params).mappings().all()

@@ -50,3 +50,13 @@ def test_real_chain_intact_after_writes():
         audit.write("test.write", actor="system", input_summary=f"n={i} اختبار")
     result = audit.verify()
     assert result["status"] == "intact" and result["count"] >= 3
+
+
+@requires_db
+def test_recent_filters():
+    from app.audit.log import recent
+    audit.write("filter.test_one", actor="copilot", step="t", result="blocked")
+    audit.write("filter.test_two", actor="agent", step="t", result="ok")
+    got = recent(limit=20, action="filter.", actor="copilot")
+    assert got and all(e["actor"] == "copilot" and e["action"].startswith("filter.") for e in got)
+    assert all(e["result"] == "blocked" for e in recent(limit=20, action="filter.", result="blocked"))

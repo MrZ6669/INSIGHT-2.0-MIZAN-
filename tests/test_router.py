@@ -133,3 +133,36 @@ def test_gateway_down_blocks_cloud(calls, masked_task, monkeypatch):
         raise gateway_client.GatewayUnavailable("x")
     monkeypatch.setattr(gateway_client, "scan_known", down)
     assert router.run("echo_masked", "texte").answer == "local"
+
+
+def test_daily_quota_pauses_cloud_calls(monkeypatch, settings_patch):
+    """A per-day 429 stops further cloud calls until retryDelay: no wasted network round trips."""
+    from google import genai
+    from google.genai import errors
+
+    from app.llm import cloud_client
+    settings_patch(gemini_api_key="k", gemini_model="gemini-test")
+    calls = []
+
+    class Models:
+        def generate_content(self, **kw):
+            calls.append(1)
+            raise errors.APIError(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "details": [
+                {"violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]},
+                {"retryDelay": "120s"}]}})
+
+    class Client:
+        def __init__(self, **kw):
+            self.models = Models()
+    monkeypatch.setattr(genai, "Client", Client)
+    monkeypatch.setattr(cloud_client.time, "sleep", lambda s: None)
+    cloud_client.reset_pause()
+    try:
+        with pytest.raises(cloud_client.CloudUnavailable, match="daily_quota"):
+            cloud_client.generate("s", "u", {}, data_class="MASKED")
+        assert 115 <= cloud_client.pause_remaining() <= 120
+        with pytest.raises(cloud_client.CloudUnavailable, match="quota_paused"):
+            cloud_client.generate("s", "u", {}, data_class="MASKED")
+        assert len(calls) == 1  # no retry, and no call while paused
+    finally:
+        cloud_client.reset_pause()
