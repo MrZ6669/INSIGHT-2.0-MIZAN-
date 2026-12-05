@@ -221,3 +221,13 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# INSIGHT project
+.env
+.env.local
+.idea/
+.cache/
+node_modules/
+frontend/dist/
+data/samples/generated/
+*.log
