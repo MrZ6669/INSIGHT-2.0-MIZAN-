@@ -19,8 +19,28 @@ docker volume inspect ollama_models   # the model qwen3.5:4b must already be in 
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python data/generator/generate.py   # fictitious documents and e-mails (mounted read-only)
 docker compose up -d --build
-open http://localhost:8000            # log in as "comptable" with ACCOUNTANT_PASSWORD
+open http://localhost:8000            # sign in (accounts below)
 ```
+
+## Users, roles and languages
+
+| Account | Role | Password (from `.env`) | Sees |
+|---|---|---|---|
+| `comptable` | Accountant | `ACCOUNTANT_PASSWORD` | all files, alerts, notes; the only role that approves, sends, exports |
+| `admin` | Admin | `ADMIN_PASSWORD` | users, audit log, cloud payloads, system status; no client file, no approval |
+| `atlas-textile`, `cafe-ribat`, `dar-yasmine` | Client | `DEMO_CLIENT_PASSWORD` | own files only, messages sent by the firm, own e-invoicing card |
+
+Accounts are created at first start when the password variable is set (a missing variable = no
+account). The admin creates more accounts in "Utilisateurs". The role, the client link and the
+"active" flag are read from the database on every request, and every endpoint checks the role on the
+server: the React app only hides links.
+
+The client portal never shows alerts, internal notes, drafts waiting for approval or priorities. Every
+internal state is shown as "in progress", "waiting for you" or "done", so a file under review looks like
+any other. A file of another client answers 404.
+
+The whole UI and the Copilot work in **French, Arabic (right-to-left) and English** (🌐 selector, saved
+on the profile). Legal texts stay in French, labelled as such, rather than in an unchecked translation.
 
 Demo tooling (the app must be running):
 
@@ -62,6 +82,11 @@ Demo scenarios (browser, files in `data/samples/generated/invoices/`):
    Action = llm. (every sensitive call ran locally) → "Vérifier la chaîne".
 9. Trust proof: open a message in "À valider" → "Test de sécurité : envoyer sans validation" → refused,
    and the attempt appears in the log (Résultat = blocked).
+10. Client portal: sign in as `cafe-ribat`, switch to العربية → "طلب جديد" with `CR-IMG-BLUR.jpg` →
+    as `comptable` approve the reminder → back as `cafe-ribat`: "في انتظارك" with the message → send
+    `CR-IMG-CLEAN.jpg`. Ask the Copilot "هل تشملني الفوترة الإلكترونية؟".
+11. Admin: sign in as `admin` → create a client account → deactivate it → that login is refused;
+    `/api/files` answers 403 for the admin.
 
 Scenario 1 in detail (browser): Nouvelle demande → client "Atlas Textile Demo SA (fictitious)" → attach
 `ATL-XML-01.xml` and `ATL-PDF-01.pdf` → the file reaches "À valider" → À valider → Approuver et envoyer.

@@ -13,9 +13,10 @@ Feature freeze 06:00, submission Sunday 10:00. All data is generated and fictiti
 | 3b Copilot | `a41f3a9` | 22:49 | green |
 | 4 Hardening | `6440638`, `ce5ef2c` | 23:02, 23:33 | green |
 | Polish and fixes | `0191593`, `40382b2` | 23:18, 23:23 | done |
-| 5 Polish (human sign-off) | — | until 08:30 | **open: browser rehearsal, UX** |
+| 5 Roles + languages | `889e1b3`, `45d9cb9`, `b065a6b` | 23:53 → 00:02 | green |
+| 5 Human sign-off | — | until 06:00 | **open: browser rehearsal** |
 
-- Tests: **108/108** (pytest 100 · Vitest 8). Lint, pre-commit and gitleaks (full history) clean.
+- Tests: **123/123** (pytest 109 · Vitest 14). Lint, pre-commit and gitleaks (full history) clean.
 - Demo replay (`scripts/replay_demo.py`): 4 scenarios with the real models, **passed twice in a row**.
 - Size: 154 files, about 12 000 lines added.
 
@@ -153,12 +154,55 @@ and no identifier appears in any cloud payload.
 - `docs/architecture.md`: one page covering zones, the request lifecycle, routing and controls.
 - The Gemini model id is lowercased when read. "Gemini-4-Hydrogen" returned HTTP 400.
 
+## Phase 5: three roles and three languages (`889e1b3`, `45d9cb9`, `b065a6b`)
+
+Asked by the team after phase 4: the platform has three users (client, accountant, admin) and must work in
+French, Arabic and English, Copilot included.
+
+**Built**
+- Roles are enforced on the server. The role, the client link and the "active" flag are read from the
+  database on every request.
+  - **Accountant:** unchanged, and the only role that can approve, send or export.
+  - **Admin:** user accounts (create, deactivate, reset password), system status, audit log and trust
+    view. No client file and no approval, for separation of duties.
+  - **Client:** a portal with their own files only. Another client's file answers 404.
+- Client portal and the suspicion firewall:
+  - Only three neutral statuses (in progress / waiting for you / done), so a file under review looks
+    like any other.
+  - Only messages already sent. Never alerts, notes, drafts or priorities.
+  - The client id always comes from the session, never from the browser.
+- Copilot per role:
+  - Each role has its own allowed actions, re-checked in code.
+  - A client's Copilot only knows their own company and never retrieves the anti-money-laundering or
+    security entries (no tipping-off).
+  - One FAQ per role and language (9 files).
+  - Orders to act are refused before any model in fr/en/ar; questions are still answered.
+- UI in fr / ar / en:
+  - The language is saved on the profile.
+  - Arabic turns the whole page right-to-left (logical CSS, so layouts mirror).
+  - The three dictionaries have identical keys, enforced by a test.
+  - Legal texts stay in French and are labelled as such.
+- New screens: the client portal (my files, file, new request, e-invoicing) and the admin pages (users,
+  system status). Navigation depends on the role.
+
+**Verified**
+- 123 tests (backend 109, frontend 14), including every role boundary, the client 404, the neutral
+  statuses, spoofing of the client id, and refusals in Arabic.
+- Live on the running stack:
+  - A client is refused `/api/files`, sees their portal, and gets Copilot answers in ar/en/fr (the
+    French one a refusal).
+  - An admin sees system status and users and is refused `/api/files`.
+
+**Needs a human:** add `ADMIN_PASSWORD` and `DEMO_CLIENT_PASSWORD` to `.env` (and the two lines to
+`.env.example`), then run `python3 scripts/reset_db.py`.
+
 ## Security rules: status
 
 | Rule | How it is enforced | Checked by |
 |---|---|---|
 | Sensitive data never reaches the cloud | router registry + leak scanner + gateway vault scan, fail closed | `test_router`, `test_leak`, replay payload scan |
-| Only the accountant approves, sends, exports | server-side gate; agent and Copilot have no path to it | `test_gate`, `test_copilot`, trust button |
+| Only the accountant approves, sends, exports | server-side gate; agent, Copilot, admin and client have no path to it | `test_gate`, `test_copilot`, `test_roles`, trust button |
+| A client sees only their own data, nothing internal | portal endpoints filtered by the session's client; neutral statuses | `test_roles` |
 | Every action logged, log tamper-proof | hash chain, INSERT-only user, triggers | `test_log`, `tamper_demo.py` |
 | No internal notes or suspicion in client messages | separate tables, firewall on drafts | `test_red_flags`, replay |
 | No secrets in the repo | `.env` never read or committed; gitleaks in pre-commit | gitleaks on full history: clean |
@@ -189,8 +233,11 @@ and no identifier appears in any cloud payload.
 
 ## Still open
 
-1. **UX pass:** the user finds the interface less friendly than expected. List the screens and
-   problems so they can be fixed before the freeze.
-2. Browser rehearsal of README scenarios 1–9 (human sign-off for phase 5).
-3. `mv env.example .env.example` (the README already uses the new name).
-4. Push and pull request, only when the user says so.
+1. Add `ADMIN_PASSWORD` and `DEMO_CLIENT_PASSWORD` to `.env` and `.env.example`, then
+   `python3 scripts/reset_db.py`.
+2. Browser rehearsal of README scenarios 1–11 in the three languages (human sign-off).
+3. Push and pull request, only when the user says so.
+
+Known limits added in phase 5:
+- Texts produced by the backend stay in their original language: state reasons, required-document
+  labels and rule notes (French), and agent summaries (French).
