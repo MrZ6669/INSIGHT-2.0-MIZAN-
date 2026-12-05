@@ -67,3 +67,9 @@ class CopilotRoute(BaseModel):
 class Explanation(BaseModel):
     """Output of `explain_legal_basis` (cloud, public)."""
     answer: str = Field(min_length=5, max_length=1500)
+
+
+class FilePlan(BaseModel):
+    """Output of `plan_file` (cloud, masked). Re-validated in code against the tool allow-list."""
+    steps: list[str] = Field(min_length=1, max_length=12)
+    rationale: str = Field(default="", max_length=300)

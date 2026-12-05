@@ -7,5 +7,16 @@
   "outlier_factor": 3,
   "currency": "TND",
   "decimals": 3,
-  "max_invoice_age_days": 400
+  "max_invoice_age_days": 400,
+  "journal_accounts": {
+    "_status": "TODO(confirm) with a mentor: account numbers of the Tunisian accounting system (SCE) used for the export",
+    "purchase_expense": "607",
+    "vat_deductible": "4366",
+    "stamp_expense": "6xx-TODO",
+    "supplier": "401",
+    "customer": "411",
+    "sales_revenue": "706",
+    "vat_collected": "4367",
+    "stamp_collected": "4xx-TODO"
+  }
 }

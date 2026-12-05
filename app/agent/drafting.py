@@ -13,7 +13,7 @@ from difflib import SequenceMatcher
 from app import audit, gateway_client, rules
 from app.agent.classify import ARABIC
 from app.llm import router
-from app.models import AccountantSummary, DraftReply
+from app.models import AccountantSummary, DraftReply  # noqa: F401 - re-exported for the orchestrator
 
 SUSPICION_WORDS = [w.lower() for w in rules.load("suspicion_words.json")["words"]]
 # Rules a client can act on (send a corrected document). Everything else stays internal.

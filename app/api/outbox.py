@@ -78,3 +78,28 @@ def send(item_id: str, user: str = Depends(current_user)) -> dict:
         raise HTTPException(404, "not found") from exc
     except gate.GateError as exc:
         raise HTTPException(403, f"Envoi refusé : {exc}") from exc
+
+
+@router.get("/{item_id}/download")
+def download(item_id: str, user: str = Depends(current_user)):  # noqa: ANN201
+    """Journal export file: available only once the export was approved (status sent)."""
+    from fastapi.responses import Response
+
+    from app import audit
+    from app.export import journal
+    item = gate.get(item_id)
+    if item is None or item["kind"] != "export":
+        raise HTTPException(404, "not found")
+    if item["status"] != "sent" or not item["approved_by"]:
+        audit.write("export.download", actor="accountant", actor_id=user, file_id=item["file_id"], step="export",
+                    result="blocked", input_ref=f"outbox:{item_id}", reason="export not approved")
+        raise HTTPException(403, "Export non approuvé")
+    rows = journal.entries(item["file_id"])
+    fmt = item["payload"].get("format", "xlsx")
+    data = journal.to_xlsx(rows) if fmt == "xlsx" else journal.to_csv(rows)
+    audit.write("export.download", actor="accountant", actor_id=user, file_id=item["file_id"], step="export",
+                input_ref=f"outbox:{item_id}", input_summary=f"format={fmt} lines={len(rows)}")
+    media = ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" if fmt == "xlsx"
+             else "text/csv; charset=utf-8")
+    return Response(data, media_type=media,
+                    headers={"Content-Disposition": f'attachment; filename="journal-{item["file_id"][:8]}.{fmt}"'})

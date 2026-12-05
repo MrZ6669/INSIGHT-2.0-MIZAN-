@@ -1,7 +1,27 @@
-import { useAudit, useVerifyChain } from '../api/queries.js'
+import { useState } from 'react'
+import { useAudit, useCloudPayloads, useVerifyChain } from '../api/queries.js'
 import { fr } from '../i18n/fr.js'
 
 const t = fr.audit
+
+// Trust view: exactly what left the laptop for the hosted model (masked text only).
+function CloudPayloads() {
+  const [open, setOpen] = useState(false)
+  const payloads = useCloudPayloads()
+  return (
+    <section className="mb-6 rounded-2xl bg-white p-4 shadow-sm">
+      <button onClick={() => setOpen(!open)} className="font-semibold text-teal-800">
+        {open ? '▾' : '▸'} Ce qui est parti dans le cloud ({payloads.data?.length ?? 0} derniers envois)
+      </button>
+      {open && payloads.data?.map((p) => (
+        <div key={p.id} className="mt-3 border-t border-slate-100 pt-3">
+          <p className="text-xs text-slate-500">{new Date(p.ts).toLocaleString('fr-FR', { timeZone: 'Africa/Tunis' })} · {p.task} · sha256 {p.sha256.slice(0, 12)}…</p>
+          <pre dir="auto" className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-slate-50 p-2 text-xs">{p.payload}</pre>
+        </div>
+      ))}
+    </section>
+  )
+}
 
 export default function AuditLog() {
   const entries = useAudit()
@@ -20,6 +40,7 @@ export default function AuditLog() {
           </span>
         )}
       </div>
+      <CloudPayloads />
       {entries.isLoading && <p className="text-slate-500">{t.loading}</p>}
       {entries.isError && <p role="alert" className="text-red-700">{t.error}</p>}
       {entries.data?.length === 0 && <p className="text-slate-500">{t.empty}</p>}

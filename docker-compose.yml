@@ -58,8 +58,12 @@ services:
       GATEWAY_URL: http://gateway:8001
       INSIGHT_DB: insight
       AUDIT_DB: audit
+      INBOX_DIR: /srv/inbox
+      SAMPLES_DIR: /srv/samples
     volumes:
       - llm_cache:/srv/.cache
+      - ./data/samples/generated/emails:/srv/inbox:ro       # simulated mailbox (fictitious .eml)
+      - ./data/samples/generated/invoices:/srv/samples:ro   # fictitious documents for the replay script
     ports:
       - "127.0.0.1:8000:8000"
     networks: [sensitive, egress]

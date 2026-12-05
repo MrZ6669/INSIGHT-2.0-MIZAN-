@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { useAddDocuments, useAudit, useFile } from '../api/queries.js'
+import { downloadUrl, useAddDocuments, useAudit, useFile, useProposeExport } from '../api/queries.js'
 import AlertCard from '../components/AlertCard.jsx'
 import DocPreview from '../components/DocPreview.jsx'
 import { NoteCard } from './InternalNotes.jsx'
@@ -30,6 +30,20 @@ function Invoice({ inv }) {
           </li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+function ExportButton({ fileId }) {
+  const exp = useProposeExport(fileId)
+  return (
+    <div className="flex items-center gap-3">
+      <button onClick={() => exp.mutate('xlsx')} disabled={exp.isPending}
+        className="rounded-lg border border-teal-700 px-3 py-1.5 text-sm font-semibold text-teal-700 disabled:opacity-40">
+        Préparer l'export du journal (Excel)
+      </button>
+      {exp.isSuccess && <Link to={`/validation/${exp.data.outbox_id}`} className="text-sm font-semibold text-teal-700 underline">À valider →</Link>}
+      {exp.isError && <span role="alert" className="text-sm text-red-700">{exp.error.message}</span>}
     </div>
   )
 }
@@ -105,13 +119,19 @@ export default function FileDetail() {
                 {o.status === 'pending_approval' && <Link to={`/validation/${o.id}`} className="ml-2 font-semibold text-teal-700 underline">Valider →</Link>}
               </p>
               <Draft subject={o.payload.subject} body={o.payload.body} />
+              {o.kind === 'export' && o.status === 'sent' && (
+                <a href={downloadUrl(o.id)} className="text-sm font-semibold text-teal-700 underline">Télécharger le journal</a>
+              )}
             </div>
           ))}
         </section>
       )}
 
       <section className="space-y-4">
-        <h2 className="text-lg font-semibold">{t.documents}</h2>
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">{t.documents}</h2>
+          {f.invoices?.length > 0 && <ExportButton fileId={f.id} />}
+        </div>
         {f.documents.length === 0 && <p className="text-slate-500">{t.noDocs}</p>}
         {f.documents.map((d) => {
           const inv = invoiceOf(d.id)

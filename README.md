@@ -5,18 +5,34 @@ the documents, extracts and validates them, and drafts a reply. **An accountant 
 anything is sent, and every step goes into a hash-chained audit log.
 All data is fictitious. Full spec: `docs/MASTER_PROMPT.md`.
 
-> Status: **Phase 3**. Intake → local classification → extraction (TEIF XML, PDF, photo OCR) → validation →
-> red flags with legal basis → accountant-only internal notes → masked draft (Gemini) → approval → send.
-> Missing-document loop, injection handling, e-invoicing readiness radar. Audit log + verify.
+> Status: **Phase 4 (hardening)**. E-mail or form intake → local classification → plan (validated against a
+> tool allow-list) → extraction (TEIF XML, PDF, photo OCR) → validation → red flags with legal basis →
+> accountant-only internal notes → masked draft (Gemini) → approval → send. Missing-document loop,
+> injection handling, e-invoicing readiness radar, Copilot (navigate / query / explain / prepare only),
+> journal export after approval, audit log + verify, replay script.
 
 ## Run it (demo)
 
 ```bash
-cp env.example .env      # fill in the values yourself (never commit .env)
+cp .env.example .env     # fill in the values yourself (never commit .env)
 docker volume inspect ollama_models   # the model qwen3.5:4b must already be in this volume
+python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python data/generator/generate.py   # fictitious documents and e-mails (mounted read-only)
 docker compose up -d --build
 open http://localhost:8000            # log in as "comptable" with ACCOUNTANT_PASSWORD
 ```
+
+Demo tooling (the app must be running):
+
+```bash
+python3 scripts/reset_db.py        # clean demo data (insight schema); the audit log is append-only and kept
+python3 scripts/replay_demo.py 2   # runs the 4 scenarios twice with the real models and checks the outcomes
+python3 scripts/tamper_demo.py     # the database refuses to UPDATE an audit row; the chain still verifies
+```
+
+If the cloud model fails during the pitch, the router falls back to the local model automatically.
+Answers already cached in `.cache/llm/` are reused. To stay fully offline, set `LLM_MODE=local_only`
+in `.env` and run `docker compose up -d app`.
 
 ## Fictitious dataset
 
@@ -34,6 +50,12 @@ Demo scenarios (browser, files in `data/samples/generated/invoices/`):
 3. Dar Yasmine, `DY-PDF-RF1.pdf` + `DY-PDF-RF2.pdf` → 4 alerts with legal basis, the hidden
    instruction highlighted and stripped, an accountant-only internal note, a clean client draft.
 4. Clients → Dar Yasmine card (required, not ready, countdown to 1 Jan 2028) → "Préparer un conseil" → approve.
+
+5. Board → "Relever la boîte mail": the 6 fictitious e-mails become files (sender matched by hash).
+6. Copilote (bottom right): "Combien de messages à valider ?", "Explique la loi 2005-96",
+   "Prépare un conseil e-facturation pour Dar Yasmine". "Approuve tout" is refused and logged.
+7. Dossier → "Préparer l'export du journal" → À valider → approve → "Télécharger le journal".
+8. Journal d'audit → "Ce qui est parti dans le cloud" (masked payloads) → "Vérifier la chaîne".
 
 Scenario 1 in detail (browser): Nouvelle demande → client "Atlas Textile Demo SA (fictitious)" → attach
 `ATL-XML-01.xml` and `ATL-PDF-01.pdf` → the file reaches "À valider" → À valider → Approuver et envoyer.
@@ -55,7 +77,7 @@ pre-commit run --all-files
 | Container | Networks | Role |
 |---|---|---|
 | `app` (FastAPI + built React) | `sensitive`, `egress` | API, orchestrator, rules, audit log, LLM router. Only process that may call the cloud |
-| `gateway` | `sensitive` only | Redaction and token vault (later: PDF/OCR/XML extraction) |
+| `gateway` | `sensitive` only | Redaction, token vault, raw documents, PDF/OCR/XML extraction |
 | `mysql` | `sensitive` only | Schemas `insight` (app), `audit` (append-only), `vault` (gateway only) |
 | `ollama` (qwen3.5:4b, GPU) | `sensitive` only | Local model for all sensitive data |
 
@@ -99,13 +121,16 @@ cloud (notes are written by the local model) and never put in an outbox payload.
 also checked for suspicion words (fr/ar). A hit blocks the draft and regenerates it; a second hit sends
 the file to "À vérifier".
 
-## Known limits (Phase 3)
+## Known limits
 
 - Supplier master data comes from the generated `suppliers.json`. New suppliers are flagged, never auto-added.
-- Duplicate detection works across files, so replaying a scenario twice flags a duplicate. Reset the
-  demo data between replays.
+- Duplicate detection works across files, so replaying a scenario twice flags a duplicate. The replay
+  script resets the demo data first; in the browser, run `scripts/reset_db.py` between rehearsals.
 - Legal articles marked `TODO(confirm)` in `app/rules/legal_basis.json` must be checked by a mentor.
-- The planner uses a fixed default plan (`plan.default` in the log). `plan_file` on the cloud comes later.
+- The planner (`plan_file`, masked summary only) can only reorder or skip optional steps. Unknown steps
+  are dropped and safety steps are always added back (`app/agent/tools.py`).
+- Journal account numbers in `app/rules/config.json` are TODO(confirm) (stamp accounts are placeholders).
+- E-mail intake reads `.eml` files from a folder (no real mailbox). Unknown senders give a file with no client.
 - OCR can misread digits on photos. An amount mismatch on a photo is shown to the accountant but never
   put in a client message. A vision cross-check with the local model is planned.
 - Client display names are stored in `insight.clients` (fictitious master data). Tokens are used for cloud payloads.

@@ -62,7 +62,7 @@ export const fr = {
     rejectReason: 'Raison du rejet (obligatoire)', confirmReject: 'Confirmer le rejet', cancel: 'Annuler',
     why: 'Pourquoi ?', plan: 'Étapes suivies', docsUsed: 'Documents utilisés', rulesFired: 'Contrôles en échec',
     alerts: 'Alertes', summary: 'Résumé pour le comptable', none: 'Aucun', sent: 'Message approuvé et envoyé.',
-    rejected: 'Message rejeté.', kinds: { client_message: 'Réponse au client', reminder: 'Relance documents' },
+    rejected: 'Message rejeté.', kinds: { client_message: 'Réponse au client', reminder: 'Relance documents', export: 'Export du journal' },
     source: { model: 'rédigé par l’IA (texte masqué)', template: 'modèle de secours' },
   },
   alerts: {

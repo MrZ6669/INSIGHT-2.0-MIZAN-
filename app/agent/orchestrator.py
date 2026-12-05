@@ -17,7 +17,7 @@ from sqlalchemy import text as sql
 from app import audit, db, gateway_client
 from app.agent import classify as classify_mod
 from app.agent import documents as docs_mod
-from app.agent import drafting, internal_notes
+from app.agent import drafting, internal_notes, tools
 from app.agent.states import State, transition
 from app.llm import router
 from app.llm.router import LocalModelUnavailable
@@ -27,9 +27,6 @@ from app.security import injection
 
 log = logging.getLogger(__name__)
 PRIORITY = {"high": 2, "normal": 1, "low": 0}
-DEFAULT_PLAN = ["detect_injection", "classify_request", "check_documents", "extract_documents",
-                "validate_invoices", "red_flags", "internal_note_if_needed", "draft_client_reply",
-                "summarize_for_accountant", "propose_for_approval"]
 FORMAT_FR = {"xml": "XML (TEIF)", "pdf_text": "PDF", "photo": "photo", "scan": "scan", "unknown": "fichier"}
 
 
@@ -124,8 +121,6 @@ def _file(file_id: str) -> dict:
 
 def _process(file_id: str, text: str) -> None:
     f = _file(file_id)
-    audit.write("plan.default", actor="agent", file_id=file_id, step="plan",
-                input_summary=" > ".join(DEFAULT_PLAN), reason="fixed default plan")
     spans = injection.find(text)
     if spans:
         audit.write("injection.stripped", actor="agent", file_id=file_id, step="injection", result="flagged",
@@ -159,7 +154,30 @@ def _process(file_id: str, text: str) -> None:
                    [{"field": "request_text", "value_ref": "instruction détectée dans la demande", "doc_id": None}]
         red_flags.save(file_id, [("PROMPT_INJECTION", evidence)])
     transition(file_id, State.CLASSIFIED, reason=docs_mod.TYPES["types"][result.type]["label_fr"])
+    plan_file(file_id, result)
     check_and_continue(file_id)
+
+
+def plan_file(file_id: str, result) -> list[str]:  # noqa: ANN001 - Classification
+    """Ask the planner (cloud, masked summary only) for an ordered plan; validate it against the tools."""
+    with db.engine().connect() as conn:
+        exts = [r[0] for r in conn.execute(sql("SELECT ext FROM documents WHERE file_id = :f"), {"f": file_id})]
+    summary = (f"<file>\ntype: {result.type}\nlanguage: {result.language}\nurgency: {result.urgency}\n"
+               f"documents: {len(exts)} ({', '.join(sorted(set(exts))) or 'none'})\n</file>")
+    try:
+        proposed = router.run("plan_file", summary, file_id=file_id)
+        plan, dropped, added = tools.validate_plan(proposed.steps)
+        audit.write("plan.model", actor="agent", file_id=file_id, step="plan", input_summary=" > ".join(plan),
+                    result="flagged" if dropped or added else "ok",
+                    reason=(f"dropped={dropped} added_mandatory={added} " if dropped or added else "")
+                    + (proposed.rationale or "")[:200])
+    except (router.InvalidOutput, LocalModelUnavailable):
+        plan = tools.DEFAULT_PLAN
+        audit.write("plan.default", actor="agent", file_id=file_id, step="plan",
+                    input_summary=" > ".join(plan), reason="planner unavailable: fixed default plan")
+    with db.engine().begin() as conn:
+        conn.execute(sql("UPDATE files SET plan = :p WHERE id = :id"), {"p": json.dumps(plan), "id": file_id})
+    return plan
 
 
 def check_and_continue(file_id: str) -> None:
@@ -315,12 +333,16 @@ def _draft_and_propose(file_id: str, kind: str, items: list[dict], docs: list[di
                              "Contrôles en échec : " + ("; ".join(f"{r['invoice']}:{r['rule']}" for r in rules_fired)
                                                         or "aucun"),
                              f"Projet de réponse : {draft.body[:800]}", "</context>"])
-    summary = drafting.summarize(file_id, summary_ctx)
+    plan = json.loads(f["plan"]) if f.get("plan") else tools.DEFAULT_PLAN
+    if "summarize_for_accountant" in plan:
+        summary = drafting.summarize(file_id, summary_ctx)
+    else:
+        summary = drafting.AccountantSummary(lines=["Résumé non demandé par le plan (demande simple)."])
     final = drafting.rehydrate(file_id, draft)
     transition(file_id, State.DRAFTED, reason="réponse préparée" if kind == "client_message" else "relance préparée")
     alerts = [{"code": a["code"], "severity": a["severity"], "legal_basis_key": a["legal_basis_key"]}
               for a in red_flags.open_alerts(file_id)]
-    why = {"plan": DEFAULT_PLAN, "draft_source": source, "alerts": alerts,
+    why = {"plan": ["detect_injection", "classify_request"] + plan, "draft_source": source, "alerts": alerts,
            "documents": [{"id": d["id"], "filename": d["filename"], "type": d["doc_type"], "status": d["status"],
                           "format": d["source_format"]} for d in docs],
            "checklist": items, "rules": rules_fired, "summary": summary.lines}

@@ -16,6 +16,7 @@ from app import audit, db
 from app.agent.states import State, transition
 
 KINDS = {"client_message", "reminder", "export", "master_data_change", "close_file"}
+MESSAGE_KINDS = {"client_message", "reminder"}  # only these move the file through the state machine
 
 
 class GateError(PermissionError):
@@ -78,10 +79,11 @@ def approve(item_id: str, user: str, *, subject: str | None = None, body: str | 
                           "id": item_id}).rowcount
     if n != 1:
         raise GateError(f"item is {item['status']}, not pending_approval")
-    if edited:
-        transition(item["file_id"], State.EDITED, reason="message modifié par le comptable",
-                   actor="accountant", actor_id=user)
-    transition(item["file_id"], State.APPROVED, reason="approuvé", actor="accountant", actor_id=user)
+    if item["kind"] in MESSAGE_KINDS:
+        if edited:
+            transition(item["file_id"], State.EDITED, reason="message modifié par le comptable",
+                       actor="accountant", actor_id=user)
+        transition(item["file_id"], State.APPROVED, reason="approuvé", actor="accountant", actor_id=user)
     audit.write("outbox.approved", actor="accountant", actor_id=user, file_id=item["file_id"], step="gate",
                 input_ref=f"outbox:{item_id}", input_summary=f"kind={item['kind']} edited={edited}")
     return send(item_id, actor="system", actor_id=user)
@@ -100,8 +102,9 @@ def reject(item_id: str, user: str, reason: str) -> None:
                          {"r": reason.strip()[:500], "id": item_id}).rowcount
     if n != 1:
         raise GateError(f"item is {item['status']}, not pending_approval")
-    transition(item["file_id"], State.REJECTED, reason="rejeté par le comptable", actor="accountant",
-               actor_id=user)
+    if item["kind"] in MESSAGE_KINDS:
+        transition(item["file_id"], State.REJECTED, reason="rejeté par le comptable", actor="accountant",
+                   actor_id=user)
     audit.write("outbox.rejected", actor="accountant", actor_id=user, file_id=item["file_id"], step="gate",
                 input_ref=f"outbox:{item_id}", reason=reason.strip()[:500])
 
@@ -121,6 +124,8 @@ def send(item_id: str, *, actor: str = "system", actor_id: str | None = None) ->
                      {"t": _now(), "id": item_id})
     audit.write("outbox.sent", actor=actor, actor_id=actor_id, file_id=item["file_id"], step="gate",
                 input_ref=f"outbox:{item_id}", input_summary=f"kind={item['kind']} channel=email(simulated)")
+    if item["kind"] not in MESSAGE_KINDS:
+        return get(item_id)
     transition(item["file_id"], State.SENT, reason="message envoyé", actor="system")
     if item["kind"] == "reminder":
         transition(item["file_id"], State.WAITING_DOCS, reason="relance envoyée, en attente du client")

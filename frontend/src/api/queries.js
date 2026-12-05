@@ -126,3 +126,25 @@ export const useLegalBasis = () => useQuery({ queryKey: ['legal-basis'], queryFn
 
 export const useCopilot = () =>
   useMutation({ mutationFn: (message) => api('/copilot', { method: 'POST', body: { message } }) })
+
+export const useProposeExport = (fileId) => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (format) => api(`/files/${fileId}/export`, { method: 'POST', body: { format } }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['file', fileId] }); qc.invalidateQueries({ queryKey: ['outbox'] }) },
+  })
+}
+
+export const useScanInbox = () => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api('/intake/emails/scan', { method: 'POST' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['files'] }),
+  })
+}
+
+export const useCloudPayloads = () =>
+  useQuery({ queryKey: ['cloud-payloads'], queryFn: () => api('/trust/cloud-payloads?limit=10'), refetchInterval: 10000 })
+
+// Plain link: the browser downloads the approved export with the session cookie (GET, no CSRF header needed).
+export const downloadUrl = (outboxId) => `/api/outbox/${outboxId}/download`

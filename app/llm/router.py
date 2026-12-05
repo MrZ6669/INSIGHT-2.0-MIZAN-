@@ -24,8 +24,8 @@ from sqlalchemy import text
 from app import audit, config, db, gateway_client
 from app.llm import cache, cloud_client, leak_scanner, ollama_client
 from app.llm.ollama_client import LocalModelUnavailable
-from app.models import (AccountantSummary, Classification, CopilotRoute, DraftReply, Explanation, InjectionVerdict,
-                        NoteDraft)
+from app.models import (AccountantSummary, Classification, CopilotRoute, DraftReply, Explanation, FilePlan,
+                        InjectionVerdict, NoteDraft)
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
 SENSITIVE, MASKED, PUBLIC = "SENSITIVE", "MASKED", "PUBLIC"
@@ -49,6 +49,7 @@ TASKS: dict[str, Task] = {t.name: t for t in [
     Task("draft_client_reply", MASKED, "cloud", DraftReply, temperature=0.2),
     Task("summarize_for_accountant", MASKED, "cloud", AccountantSummary),
     Task("copilot_route", MASKED, "cloud", CopilotRoute),
+    Task("plan_file", MASKED, "cloud", FilePlan),
     Task("explain_legal_basis", PUBLIC, "cloud", Explanation, temperature=0.2),
 ]}
 
