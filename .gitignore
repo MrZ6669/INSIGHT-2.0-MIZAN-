@@ -232,3 +232,6 @@ frontend/dist/
 data/samples/generated/
 *.log
 .venv/
+
+# Project dossier (reference document, not part of the code)
+docs/INSIGHT 2.0 Project Dossier*.pdf
