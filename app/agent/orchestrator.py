@@ -47,7 +47,7 @@ def _known_names(client: dict | None) -> list[dict]:
 
 
 def intake(text: str, *, client_id: str | None, channel: str, sender_ref: str | None, actor_id: str,
-           attachments: list[tuple[str, bytes]] | None = None) -> str:
+           attachments: list[tuple[str, bytes]] | None = None, actor: str = "accountant") -> str:
     """Register a new request, its file (RECEIVED) and its attachments. Returns the file id."""
     client = _client(client_id)
     if client_id and client is None:
@@ -70,15 +70,16 @@ def intake(text: str, *, client_id: str | None, channel: str, sender_ref: str | 
         conn.execute(sql("INSERT INTO files (id, client_id, request_id, state, priority, created_at, updated_at)"
                          " VALUES (:id, :c, :r, 'RECEIVED', 1, :t, :t)"),
                      {"id": file_id, "c": client_id, "r": request_id, "t": now})
-    audit.write("request.received", actor="accountant", actor_id=actor_id, file_id=file_id,
+    audit.write("request.received", actor=actor, actor_id=actor_id, file_id=file_id,
                 step="intake", input_ref=f"request:{request_id}", input_summary=summary,
                 result="flagged" if reason else "ok", reason=reason)
     for filename, data in attachments or []:
-        add_document(file_id, filename, data, actor_id=actor_id)
+        add_document(file_id, filename, data, actor_id=actor_id, actor=actor)
     return file_id
 
 
-def add_document(file_id: str, filename: str, data: bytes, *, actor_id: str | None = None) -> str:
+def add_document(file_id: str, filename: str, data: bytes, *, actor_id: str | None = None,
+                 actor: str = "accountant") -> str:
     """Hand the raw bytes to the gateway and register the document (status pending)."""
     stored = gateway_client.store_document(file_id, filename, data)
     doc_id = str(uuid.uuid4())
@@ -87,7 +88,7 @@ def add_document(file_id: str, filename: str, data: bytes, *, actor_id: str | No
                          " VALUES (:id, :f, :r, :n, :e, :h, 'pending', :t)"),
                      {"id": doc_id, "f": file_id, "r": stored["raw_ref"], "n": filename[:255], "e": stored["ext"],
                       "h": stored["sha256"], "t": _now()})
-    audit.write("document.received", actor="accountant" if actor_id else "agent", actor_id=actor_id,
+    audit.write("document.received", actor=actor if actor_id else "agent", actor_id=actor_id,
                 file_id=file_id, step="intake", input_ref=f"document:{doc_id}",
                 input_summary=f"ext={stored['ext']} bytes={stored['size']} sha256={stored['sha256'][:16]}")
     return doc_id

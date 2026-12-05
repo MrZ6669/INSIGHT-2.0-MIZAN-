@@ -12,7 +12,7 @@ from sqlalchemy import text
 
 from app import audit, config, db, gateway_client, migrate, seed
 from app.api import audit as audit_api
-from app.api import admin_ops, alerts, auth, clients, copilot, files, intake, outbox
+from app.api import admin_ops, admin_users, alerts, auth, clients, copilot, files, intake, outbox, portal
 from app.llm import ollama_client
 
 logging.basicConfig(level=logging.INFO)
@@ -24,7 +24,7 @@ UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     applied = migrate.run()
-    auth.ensure_accountant()
+    auth.ensure_users()
     audit.write("app.started", actor="system", step="startup",
                 input_summary=f"llm_mode={config.settings.llm_mode} migrations_applied={len(applied)}")
     threading.Thread(target=ollama_client.warm_up, daemon=True).start()
@@ -46,7 +46,7 @@ async def csrf_header(request: Request, call_next):
 
 
 for r in (auth.router, intake.router, files.router, clients.router, audit_api.router, outbox.router, alerts.router, copilot.router,
-          admin_ops.router):
+          admin_ops.router, admin_users.router, portal.router):
     app.include_router(r)
 
 

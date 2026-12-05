@@ -152,3 +152,63 @@ export const useCloudPayloads = () =>
 
 // Plain link: the browser downloads the approved export with the session cookie (GET, no CSRF header needed).
 export const downloadUrl = (outboxId) => `/api/outbox/${outboxId}/download`
+
+// ---- Language (saved on the user profile) ----
+export function useSetLocale() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (locale) => api('/auth/me/locale', { method: 'POST', body: { locale } }),
+    onSuccess: (me) => qc.setQueryData(['me'], me),
+  })
+}
+
+// ---- Client portal: only the logged-in client's own files ----
+export const usePortalFiles = () =>
+  useQuery({ queryKey: ['portal', 'files'], queryFn: () => api('/portal/files'), refetchInterval: 5000 })
+
+export const usePortalFile = (id) =>
+  useQuery({ queryKey: ['portal', 'file', id], queryFn: () => api(`/portal/files/${id}`), enabled: !!id, refetchInterval: 5000 })
+
+export const usePortalEinvoice = () =>
+  useQuery({ queryKey: ['portal', 'einvoice'], queryFn: () => api('/portal/einvoice') })
+
+export function usePortalRequest() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ text, files }) => {
+      const form = new FormData()
+      form.append('text', text)
+      for (const f of files ?? []) form.append('files', f)
+      return api('/portal/requests', { method: 'POST', body: form })
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['portal'] }),
+  })
+}
+
+export function usePortalDocuments(fileId) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (files) => {
+      const form = new FormData()
+      for (const f of files) form.append('files', f)
+      return api(`/portal/files/${fileId}/documents`, { method: 'POST', body: form })
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['portal'] }),
+  })
+}
+
+// ---- Admin: users and system status ----
+export const useUsers = () => useQuery({ queryKey: ['admin', 'users'], queryFn: () => api('/admin/users') })
+export const useAdminClients = () => useQuery({ queryKey: ['admin', 'clients'], queryFn: () => api('/admin/clients') })
+export const useSystemStatus = () =>
+  useQuery({ queryKey: ['admin', 'status'], queryFn: () => api('/admin/status'), refetchInterval: 10000 })
+
+function useAdminMutation(fn) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'users'] }) })
+}
+export const useCreateUser = () => useAdminMutation((body) => api('/admin/users', { method: 'POST', body }))
+export const useSetActive = () =>
+  useAdminMutation(({ username, active }) => api(`/admin/users/${username}/active`, { method: 'POST', body: { active } }))
+export const useResetPassword = () =>
+  useAdminMutation(({ username, password }) => api(`/admin/users/${username}/password`, { method: 'POST', body: { password } }))

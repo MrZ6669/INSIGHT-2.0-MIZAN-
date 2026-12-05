@@ -19,7 +19,7 @@ def reset() -> None:
         for (name,) in conn.execute(text("SHOW TABLES")).all():
             conn.execute(text(f"DROP TABLE `{name}`"))
     migrate.run()
-    auth.ensure_accountant()
+    auth.ensure_users()
     n = seed.seed_suppliers()
     audit.write("demo.reset", actor="system", step="admin", input_summary=f"suppliers={n}")
     print(f"insight schema reset, {n} suppliers seeded (audit log kept: append-only)")

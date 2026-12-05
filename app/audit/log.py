@@ -17,7 +17,7 @@ from sqlalchemy import text
 from app import config, db
 
 GENESIS = "GENESIS"
-ACTORS = {"agent", "accountant", "copilot", "gateway", "system"}
+ACTORS = {"agent", "accountant", "admin", "client", "copilot", "gateway", "system"}
 RESULTS = {"ok", "flagged", "blocked", "error"}
 # Column -> max length, so long values are cut BEFORE hashing (what is hashed is what is stored).
 _LIMITS = {"actor_id": 64, "file_id": 36, "step": 64, "action": 64, "input_ref": 255,

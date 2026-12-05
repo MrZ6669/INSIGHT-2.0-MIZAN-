@@ -10,6 +10,7 @@ os.environ.update({"INSIGHT_DB": "insight_test", "AUDIT_DB": "audit_test",
                    "MYSQL_HOST": os.environ.get("TEST_MYSQL_HOST", "127.0.0.1"),
                    "MYSQL_PORT": os.environ.get("TEST_MYSQL_PORT", "3307"),
                    "APP_SECRET_KEY": "test-secret-not-used-in-prod", "ACCOUNTANT_PASSWORD": "test-password",
+                   "ADMIN_PASSWORD": "test-admin-password", "DEMO_CLIENT_PASSWORD": "test-client-password",
                    "LLM_MODE": "hybrid", "GEMINI_API_KEY": "test-key", "GEMINI_MODEL": "test-model",
                    "OLLAMA_URL": "http://127.0.0.1:9"})
 

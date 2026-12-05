@@ -35,6 +35,8 @@ class Settings:
     gateway_url: str
     app_secret_key: str
     accountant_password: str
+    admin_password: str
+    demo_client_password: str
     tz_display: str
     llm_cache_dir: Path
 
@@ -57,6 +59,8 @@ def load() -> Settings:
         gateway_url=_env("GATEWAY_URL", "http://gateway:8001").rstrip("/"),
         app_secret_key=_env("APP_SECRET_KEY"),
         accountant_password=_env("ACCOUNTANT_PASSWORD"),
+        admin_password=_env("ADMIN_PASSWORD"),
+        demo_client_password=_env("DEMO_CLIENT_PASSWORD"),
         tz_display=_env("TZ_DISPLAY", "Africa/Tunis"),
         llm_cache_dir=ROOT / ".cache" / "llm",
     )

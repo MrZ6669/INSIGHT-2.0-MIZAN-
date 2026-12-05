@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from app import db
-from app.api.auth import current_user
+from app.api.auth import User, current_user, staff_user
 from app.export import journal
 from app.intake import email_in
 from app.outbox import gate
@@ -43,7 +43,7 @@ def scan_emails(user: str = Depends(current_user)) -> dict:
 
 
 @router.get("/trust/cloud-payloads")
-def cloud_payloads(limit: int = Query(10, ge=1, le=50), _: str = Depends(current_user)) -> list[dict]:
+def cloud_payloads(limit: int = Query(10, ge=1, le=50), _: User = Depends(staff_user)) -> list[dict]:
     """Exactly what left the laptop (masked), for the trust demo."""
     with db.engine().connect() as conn:
         rows = conn.execute(text("SELECT id, ts, file_id, task, sha256, payload FROM cloud_payloads"
