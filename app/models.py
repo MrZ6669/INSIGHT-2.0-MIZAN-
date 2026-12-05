@@ -54,3 +54,16 @@ class NoteDraft(BaseModel):
     """Output of `write_internal_note` (local model). Accountant-only."""
     summary: str = Field(min_length=20, max_length=1500)
     recommendation: Literal["review"] = "review"
+
+
+class CopilotRoute(BaseModel):
+    """Output of `copilot_route` (cloud, masked). Validated again against the allow-list in code."""
+    action: Literal["navigate", "query", "explain", "prepare", "none"]
+    target: str = Field(default="", max_length=40)
+    client_token: str = Field(default="", max_length=32)
+    topic: str = Field(default="", max_length=300)
+
+
+class Explanation(BaseModel):
+    """Output of `explain_legal_basis` (cloud, public)."""
+    answer: str = Field(min_length=5, max_length=1500)

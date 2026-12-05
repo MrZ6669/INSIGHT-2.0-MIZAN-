@@ -28,6 +28,10 @@ def _token_for(conn, scope: str, kind: str, value: str, fixed_token: str | None 
         return existing
     if fixed_token:
         token = fixed_token
+        # Several spellings of one client (full / short name) share the same fixed token.
+        if conn.execute(text(f"SELECT 1 FROM {vault()}.token_map WHERE scope=:s AND token=:t"),
+                        {"s": scope, "t": token}).first():
+            return token
     else:
         n = conn.execute(text(f"SELECT COUNT(*) FROM {vault()}.token_map WHERE scope=:s AND kind=:k"),
                          {"s": scope, "k": kind}).scalar()
@@ -133,6 +137,9 @@ def scan_known(scopes: list[str], text_in: str) -> dict:
             bindparam("s", expanding=True)), {"s": scopes}).all()
     for kind, value in rows:
         v = value.lower().strip()
-        if len(v) >= 3 and (v in low or (kind == "IBAN" and v in re.sub(r"\s", "", low))):
+        # Names are also caught by their first two words ("Dar Yasmine" for the full company name).
+        short = " ".join(v.split()[:2]) if kind in ("CLIENT", "SUPPLIER") else ""
+        if (len(v) >= 3 and (v in low or (kind == "IBAN" and v in re.sub(r"\s", "", low)))) or \
+                (len(short) >= 8 and re.search(rf"(?<!\w){re.escape(short)}(?!\w)", low)):
             counts[kind] = counts.get(kind, 0) + 1
     return counts

@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { useHealth, useLogout } from '../api/queries.js'
 import { fr } from '../i18n/fr.js'
+import Copilot from './Copilot.jsx'
 
 const link = ({ isActive }) =>
   `rounded-lg px-4 py-3 text-base font-medium ${isActive ? 'bg-teal-700 text-white' : 'text-slate-700 hover:bg-slate-200'}`
@@ -34,6 +35,7 @@ export default function Layout({ user }) {
         </button>
       </header>
       <main className="mx-auto max-w-7xl p-6"><Outlet /></main>
+      <Copilot />
     </div>
   )
 }
