@@ -1,7 +1,7 @@
 // French UI labels. Plain words, no jargon.
 export const fr = {
   appName: 'MIZAN',
-  nav: { board: 'Tableau de bord', approvals: 'À valider', newRequest: 'Nouvelle demande', audit: "Journal d'audit", logout: 'Se déconnecter' },
+  nav: { board: 'Tableau de bord', approvals: 'À valider', clients: 'Clients', notes: 'Notes internes', newRequest: 'Nouvelle demande', audit: "Journal d'audit", logout: 'Se déconnecter' },
   login: { title: 'Connexion', username: 'Identifiant', password: 'Mot de passe', submit: 'Se connecter' },
   board: {
     title: 'Tableau de bord',
@@ -64,5 +64,32 @@ export const fr = {
     alerts: 'Alertes', summary: 'Résumé pour le comptable', none: 'Aucun', sent: 'Message approuvé et envoyé.',
     rejected: 'Message rejeté.', kinds: { client_message: 'Réponse au client', reminder: 'Relance documents' },
     source: { model: 'rédigé par l’IA (texte masqué)', template: 'modèle de secours' },
+  },
+  alerts: {
+    title: 'Alertes de contrôle interne', legal: 'Base légale', acknowledge: 'Pris en compte', dismiss: 'Écarter',
+    severity: { critical: 'Critique', warning: 'Attention', info: 'Information' },
+    status: { open: 'Ouverte', acknowledged: 'Prise en compte', dismissed: 'Écartée' },
+    codes: {
+      DUPLICATE_INVOICE: 'Facture en double', BANK_DETAILS_CHANGED: 'Coordonnées bancaires différentes',
+      NEW_SUPPLIER: 'Nouveau fournisseur', AMOUNT_OUTLIER: 'Montant inhabituel', TOTAL_MISMATCH: 'Total incohérent',
+      TAX_ID_MISSING: 'Matricule fiscal absent', PROMPT_INJECTION: 'Instruction cachée dans un document',
+      EINVOICE_EXPECTED: 'Facture électronique attendue', EINVOICE_UNSURE: 'Obligation e-facture à confirmer',
+    },
+    fields: {
+      supplier: 'Fournisseur', iban_on_invoice: 'IBAN sur la facture', known_iban: 'IBAN connu', ttc_m: 'Montant TTC (millimes)',
+      usual_max_m: 'Maximum habituel (millimes)', factor: 'Rapport', number: 'N° de facture', earlier_file: 'Dossier précédent',
+      document_text: 'Texte retiré du document', request_text: 'Texte retiré de la demande', format: 'Format',
+    },
+  },
+  notes: {
+    title: 'Notes internes', banner: 'Visible uniquement par le cabinet. Jamais envoyé au client.', empty: 'Aucune note ouverte.',
+    close: 'Clôturer après revue', file: 'Voir le dossier',
+  },
+  clients: {
+    title: 'Clients · facturation électronique', status: { required: 'Obligatoire', not_required: 'Non obligatoire', unsure: 'À confirmer' },
+    ready: 'Prêt', notReady: 'Pas encore prêt', itemState: { ok: 'Fait', missing: 'Manquant', unknown: 'Inconnu' },
+    countdown: 'jours avant le 1er janvier 2028', paper: 'factures de vente papier reçues',
+    fines: 'Amendes rapportées : {low} à {high} TND par facture (plafond rapporté {cap} TND/an), à partir du 1er janvier 2028 si la loi de finances 2027 est publiée telle que votée.',
+    advice: 'Préparer un conseil au client', adviceDone: 'Conseil préparé : il attend votre validation.', rule: 'Règle',
   },
 }

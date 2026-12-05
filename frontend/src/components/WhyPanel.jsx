@@ -37,8 +37,14 @@ export default function WhyPanel({ why }) {
       </section>
       <section>
         <h3 className="font-semibold">{t.alerts}</h3>
-        {why.alerts?.length ? <ul>{why.alerts.map((a, i) => <li key={i}>{a.code}</li>)}</ul>
+        {why.alerts?.length ? (
+          <ul>{why.alerts.map((a, i) => (
+            <li key={i}>{a.severity === 'critical' ? '⛔' : a.severity === 'warning' ? '⚠' : 'ℹ'} {fr.alerts.codes[a.code] ?? a.code}
+              <span className="text-slate-500"> · {fr.alerts.severity[a.severity]}</span></li>
+          ))}</ul>
+        )
           : <p className="text-slate-500">{t.none}</p>}
+        {why.alerts?.length > 0 && <p className="mt-1 text-xs text-purple-900">🔒 Alertes internes : jamais incluses dans le message au client.</p>}
       </section>
     </aside>
   )

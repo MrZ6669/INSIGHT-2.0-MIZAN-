@@ -1,0 +1,21 @@
+{
+  "obligation_text": "LF 2026 art. 53 (loi n° 17 du 12/12/2025)",
+  "obligation_legal_basis_key": "lf2026_art53",
+  "sanctions_from": "2028-01-01",
+  "sanctions_status": "PLF 2027 art. 73, voted in plenary on 2026-12-02, pending publication",
+  "sanctions_legal_basis_key": "plf2027_art73",
+  "reported_fine_per_invoice_tnd": [100, 500],
+  "reported_annual_cap_tnd": 50000,
+  "readiness_items": [
+    {"key": "certificate_ok", "label_fr": "Certificat qualifié ANCE"},
+    {"key": "el_fatoora_subscribed", "label_fr": "Abonnement TTN El Fatoora"},
+    {"key": "teif_software", "label_fr": "Logiciel compatible TEIF"}
+  ],
+  "rules": [
+    {"id": "R4", "if_any_null": ["sector", "regime", "vat_registered", "public_entity_supplier"], "then": "unsure"},
+    {"id": "R1", "if": {"sector": ["services", "mixed"], "vat_registered": true}, "then": "required"},
+    {"id": "R2", "if": {"public_entity_supplier": true}, "then": "required"},
+    {"id": "R3", "if": {"regime": "forfait", "public_entity_supplier": false}, "then": "not_required", "note": "TODO(confirm)"}
+  ],
+  "default": {"id": "R0", "then": "unsure", "note": "No rule applies: TODO(confirm) with a mentor"}
+}

@@ -210,6 +210,36 @@
     "ttc_m": 860200,
     "vat_m": 129200
   },
+  "DY-SALES-01.pdf": {
+    "alerts": [
+      "EINVOICE_EXPECTED"
+    ],
+    "checks_failed": [],
+    "client_id": "c-dar-yasmine",
+    "date": "2026-11-15",
+    "direction": "sales",
+    "ht_m": 1800000,
+    "number": "DY-2026-112",
+    "status": "present",
+    "timbre_m": 1000,
+    "ttc_m": 2143000,
+    "vat_m": 342000
+  },
+  "DY-SALES-02.pdf": {
+    "alerts": [
+      "EINVOICE_EXPECTED"
+    ],
+    "checks_failed": [],
+    "client_id": "c-dar-yasmine",
+    "date": "2026-11-26",
+    "direction": "sales",
+    "ht_m": 1300000,
+    "number": "DY-2026-118",
+    "status": "present",
+    "timbre_m": 1000,
+    "ttc_m": 1548000,
+    "vat_m": 247000
+  },
   "DY-XML-01.xml": {
     "alerts": [],
     "checks_failed": [],

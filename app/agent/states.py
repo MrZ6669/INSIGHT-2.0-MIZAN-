@@ -29,7 +29,7 @@ class State(StrEnum):
 S = State
 TRANSITIONS: dict[State, set[State]] = {
     S.RECEIVED: {S.CLASSIFIED},
-    S.CLASSIFIED: {S.CHECKING_DOCS},
+    S.CLASSIFIED: {S.CHECKING_DOCS, S.DRAFTED},  # DRAFTED directly when the firm writes on its own initiative
     S.CHECKING_DOCS: {S.WAITING_DOCS, S.EXTRACTING},
     S.WAITING_DOCS: {S.CHECKING_DOCS, S.DRAFTED},  # DRAFTED = reminder drafted for the client
     S.EXTRACTING: {S.VALIDATED},

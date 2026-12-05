@@ -27,7 +27,7 @@ export const useFiles = () =>
 export const useFile = (id) =>
   useQuery({ queryKey: ['files', id], queryFn: () => api(`/files/${id}`), refetchInterval: 5000, enabled: !!id })
 
-export const useClients = () => useQuery({ queryKey: ['clients'], queryFn: () => api('/clients') })
+export const useClients = () => useQuery({ queryKey: ['clients'], queryFn: () => api('/clients'), refetchInterval: 15000 })
 
 // Multipart: text, client_id, channel, sender_ref and files[] (PDF, XML, JPG, PNG).
 export function useCreateRequest() {
@@ -88,3 +88,38 @@ export const useAudit = (fileId) =>
 export const useVerifyChain = () => useMutation({ mutationFn: () => api('/audit/verify') })
 
 export const useHealth = () => useQuery({ queryKey: ['health'], queryFn: () => api('/health'), refetchInterval: 15000 })
+
+export function useDecideAlert() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, status }) => api(`/alerts/${id}/decision`, { method: 'POST', body: { status } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['files'] }),
+  })
+}
+
+export const useNotes = (status = 'open') =>
+  useQuery({ queryKey: ['notes', status], queryFn: () => api(`/notes?status=${status}`), refetchInterval: 10000 })
+
+export function useCloseNote() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id) => api(`/notes/${id}/close`, { method: 'POST' }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['notes'] })
+      qc.invalidateQueries({ queryKey: ['files'] })
+    },
+  })
+}
+
+export function useEinvoiceAdvice() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (clientId) => api(`/clients/${clientId}/einvoice-advice`, { method: 'POST' }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['outbox'] })
+      qc.invalidateQueries({ queryKey: ['files'] })
+    },
+  })
+}
+
+export const useLegalBasis = () => useQuery({ queryKey: ['legal-basis'], queryFn: () => api('/legal-basis'), staleTime: Infinity })

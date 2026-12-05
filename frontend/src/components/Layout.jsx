@@ -16,6 +16,8 @@ export default function Layout({ user }) {
         <nav className="flex gap-1">
           <NavLink to="/" end className={link}>{fr.nav.board}</NavLink>
           <NavLink to="/validation" className={link}>{fr.nav.approvals}</NavLink>
+          <NavLink to="/clients" className={link}>{fr.nav.clients}</NavLink>
+          <NavLink to="/notes-internes" className={link}>{fr.nav.notes}</NavLink>
           <NavLink to="/nouvelle-demande" className={link}>{fr.nav.newRequest}</NavLink>
           <NavLink to="/journal" className={link}>{fr.nav.audit}</NavLink>
         </nav>

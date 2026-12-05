@@ -75,6 +75,8 @@ def get_file(file_id: str, _: str = Depends(current_user)) -> dict:
         o["payload"] = json.loads(o["payload"])
         for k in ("approved_at", "sent_at", "created_at"):
             o[k] = _iso(o[k])
+    from app.api.alerts import file_alerts_and_notes
+    out["alerts"], out["internal_notes"] = file_alerts_and_notes(file_id)
     out.update(documents=docs, invoices=invoices, outbox=outbox)
     return out
 

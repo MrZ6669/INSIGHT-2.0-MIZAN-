@@ -1,0 +1,61 @@
+{
+  "_status": "Explanations are short and generic on purpose. Every article marked TODO(confirm) must be checked by a mentor before the jury. Do not add article numbers without a source.",
+  "entries": {
+    "loi_2005_96": {
+      "text_title": "Loi n° 2005-96 du 18 octobre 2005 relative au renforcement de la sécurité des relations financières",
+      "article": "TODO(confirm)",
+      "source_url": "TODO(confirm)",
+      "plain_explanation_fr": "Renforce la sécurité des relations financières et la fiabilité de l'information financière. Un changement de coordonnées bancaires ou un montant inhabituel mérite une vérification avant paiement.",
+      "plain_explanation_en": "Strengthens the security of financial relations and the reliability of financial information. Changed bank details or an unusual amount should be checked before payment.",
+      "status_note": "In force. Exact article to be confirmed by a mentor."
+    },
+    "lf2026_art53": {
+      "text_title": "Loi de finances 2026 (loi n° 17 du 12/12/2025)",
+      "article": "art. 53",
+      "source_url": "TODO(confirm)",
+      "plain_explanation_fr": "Étend l'obligation de facturation électronique (El Fatoora, format TEIF via TTN) à de nouvelles catégories d'entreprises.",
+      "plain_explanation_en": "Extends the e-invoicing obligation (El Fatoora, TEIF format via TTN) to new categories of businesses.",
+      "status_note": "In force. Scope details to be confirmed by a mentor."
+    },
+    "plf2027_art73": {
+      "text_title": "Projet de loi de finances 2027",
+      "article": "art. 73",
+      "source_url": "TODO(confirm)",
+      "plain_explanation_fr": "Reporterait l'application des sanctions liées à la facturation électronique au 1er janvier 2028.",
+      "plain_explanation_en": "Would postpone e-invoicing sanctions to 1 January 2028.",
+      "status_note": "Voted in plenary on 2 Dec 2026, pending publication: not yet law."
+    },
+    "code_tva": {
+      "text_title": "Code de la TVA (obligations générales de facturation)",
+      "article": "TODO(confirm)",
+      "source_url": "TODO(confirm)",
+      "plain_explanation_fr": "Une facture doit comporter les mentions obligatoires (dont le matricule fiscal) et des montants cohérents pour que la TVA soit correctement déclarée et déduite.",
+      "plain_explanation_en": "An invoice must carry the mandatory details (including the tax id) and consistent amounts for VAT to be declared and deducted correctly.",
+      "status_note": "Article to be confirmed by a mentor."
+    },
+    "aml_2015_26": {
+      "text_title": "Loi organique n° 2015-26 (modifiée par la loi organique n° 2019-9) ; décision CTAF n° 2017-02",
+      "article": "TODO(confirm)",
+      "source_url": "TODO(confirm)",
+      "plain_explanation_fr": "Impose une vigilance aux professionnels assujettis. Une opération inhabituelle est examinée en interne par le professionnel ; elle n'est jamais évoquée avec le client.",
+      "plain_explanation_en": "Requires vigilance from obliged professionals. An unusual operation is reviewed internally by the professional and is never discussed with the client.",
+      "status_note": "In force. Articles and the exact duties of accountants to be confirmed by a mentor."
+    },
+    "data_2004_63": {
+      "text_title": "Loi organique n° 2004-63 du 27 juillet 2004 portant sur la protection des données à caractère personnel",
+      "article": "TODO(confirm)",
+      "source_url": "TODO(confirm)",
+      "plain_explanation_fr": "Encadre le traitement des données personnelles : c'est pourquoi les données sensibles restent sur le poste et seul du texte masqué part vers le cloud.",
+      "plain_explanation_en": "Governs the processing of personal data: this is why sensitive data stays on the laptop and only masked text goes to the cloud.",
+      "status_note": "In force. Articles to be confirmed by a mentor."
+    },
+    "security_policy": {
+      "text_title": "Politique de sécurité interne du cabinet (MIZAN)",
+      "article": "—",
+      "source_url": "",
+      "plain_explanation_fr": "Un document ne peut pas donner d'ordres à l'agent. Toute instruction cachée est retirée, signalée et l'action reste soumise à validation humaine.",
+      "plain_explanation_en": "A document cannot give orders to the agent. Any hidden instruction is removed and flagged, and the action still needs human approval.",
+      "status_note": "Internal rule."
+    }
+  }
+}

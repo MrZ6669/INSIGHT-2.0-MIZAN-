@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAddDocuments, useAudit, useFile } from '../api/queries.js'
+import AlertCard from '../components/AlertCard.jsx'
 import DocPreview from '../components/DocPreview.jsx'
+import { NoteCard } from './InternalNotes.jsx'
 import Draft, { isRtl } from '../components/Draft.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
 import { fr } from '../i18n/fr.js'
@@ -84,6 +86,14 @@ export default function FileDetail() {
           {f.state === 'WAITING_DOCS' && <div className="mt-3"><Upload fileId={f.id} /></div>}
         </div>
       </section>
+
+      {(f.alerts.length > 0 || f.internal_notes.length > 0) && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold">{fr.alerts.title} ({f.alerts.length})</h2>
+          {f.internal_notes.map((n) => <NoteCard key={n.id} note={n} />)}
+          <div className="grid gap-3 md:grid-cols-2">{f.alerts.map((a) => <AlertCard key={a.id} alert={a} />)}</div>
+        </section>
+      )}
 
       {f.outbox.length > 0 && (
         <section className="rounded-2xl bg-white p-4 shadow-sm">

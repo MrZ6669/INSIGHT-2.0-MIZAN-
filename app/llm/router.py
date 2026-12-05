@@ -24,7 +24,7 @@ from sqlalchemy import text
 from app import audit, config, db, gateway_client
 from app.llm import cache, cloud_client, leak_scanner, ollama_client
 from app.llm.ollama_client import LocalModelUnavailable
-from app.models import AccountantSummary, Classification, DraftReply
+from app.models import AccountantSummary, Classification, DraftReply, InjectionVerdict, NoteDraft
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
 SENSITIVE, MASKED, PUBLIC = "SENSITIVE", "MASKED", "PUBLIC"
@@ -43,6 +43,8 @@ class Task:
 # Each task is registered exactly once. New tasks are added here as their phase is built.
 TASKS: dict[str, Task] = {t.name: t for t in [
     Task("classify_request", SENSITIVE, "local", Classification),
+    Task("detect_injection", SENSITIVE, "local", InjectionVerdict),
+    Task("write_internal_note", SENSITIVE, "local", NoteDraft),
     Task("draft_client_reply", MASKED, "cloud", DraftReply, temperature=0.2),
     Task("summarize_for_accountant", MASKED, "cloud", AccountantSummary),
 ]}

@@ -10,9 +10,9 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
-from app import audit, config, db, gateway_client, migrate
+from app import audit, config, db, gateway_client, migrate, seed
 from app.api import audit as audit_api
-from app.api import auth, clients, files, intake, outbox
+from app.api import alerts, auth, clients, files, intake, outbox
 from app.llm import ollama_client
 
 logging.basicConfig(level=logging.INFO)
@@ -28,6 +28,7 @@ async def lifespan(_: FastAPI):
     audit.write("app.started", actor="system", step="startup",
                 input_summary=f"llm_mode={config.settings.llm_mode} migrations_applied={len(applied)}")
     threading.Thread(target=ollama_client.warm_up, daemon=True).start()
+    threading.Thread(target=seed.seed_with_retry, daemon=True).start()
     yield
 
 
@@ -44,7 +45,7 @@ async def csrf_header(request: Request, call_next):
     return await call_next(request)
 
 
-for r in (auth.router, intake.router, files.router, clients.router, audit_api.router, outbox.router):
+for r in (auth.router, intake.router, files.router, clients.router, audit_api.router, outbox.router, alerts.router):
     app.include_router(r)
 
 

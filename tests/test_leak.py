@@ -61,3 +61,10 @@ def test_suspicion_word_in_draft_is_blocked_then_needs_human(monkeypatch, settin
 @pytest.mark.parametrize("draft", ["Bonjour, votre dossier est en cours.", "شكرا، الملف قيد الإعداد"])
 def test_clean_drafts_pass(draft):
     assert drafting.suspicion_hits(draft) == []
+
+
+def test_echo_draft_detected():
+    req = "3aslema, ba3athtelkom taswira mta3 factura el boulangerie, nheb tsajlouha. ya3tikom sa7a"
+    assert drafting.is_echo("Assalamou alaykoum, 3aslema ba3athtel taswira mta3 factura el boulangerie nheb "
+                            "tsajlouha. Ya3tikom sa7a.", req)
+    assert not drafting.is_echo("3aslema, wselna el factura w sajjelneha. Ya3tik sa7a, Le cabinet", req)

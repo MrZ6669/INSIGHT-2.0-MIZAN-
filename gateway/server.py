@@ -112,3 +112,27 @@ def rehydrate(body: ScopesText) -> dict:
 @app.post("/scan")
 def scan(body: ScopesText) -> dict:
     return {"counts": redact_mod.scan_known(body.scopes, body.text)}
+
+
+@app.post("/seed/suppliers")
+def seed_suppliers() -> dict:
+    """Tokenize the fictitious supplier master data (data/samples/generated/suppliers.json).
+
+    Raw names, tax ids and IBANs stay in the gateway; the app receives tokens and amount ranges only.
+    """
+    import json
+    import re
+
+    path = Path(os.environ.get("SAMPLES_DIR", "/srv/data/samples")) / "generated" / "suppliers.json"
+    if not path.exists():
+        raise HTTPException(404, "suppliers.json not generated")
+    out = []
+    with engine().begin() as conn:
+        for s in json.loads(path.read_text(encoding="utf-8")):
+            out.append({
+                "name_token": redact_mod._token_for(conn, redact_mod.GLOBAL, "SUPPLIER", s["name"].strip()),
+                "tax_id_token": redact_mod._token_for(conn, redact_mod.GLOBAL, "MF", s["tax_id"].strip()),
+                "known_iban_token": redact_mod._token_for(conn, redact_mod.GLOBAL, "IBAN",
+                                                          re.sub(r"\s", "", s["known_iban"])),
+                "usual_amount_range_m": s["usual_amount_range_m"], "first_seen": s["first_seen"]})
+    return {"suppliers": out}

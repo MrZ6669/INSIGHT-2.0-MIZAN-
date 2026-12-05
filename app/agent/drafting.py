@@ -8,6 +8,7 @@ Internal alerts and notes are NEVER part of the drafting context.
 from __future__ import annotations
 
 import re
+from difflib import SequenceMatcher
 
 from app import audit, gateway_client, rules
 from app.agent.classify import ARABIC
@@ -59,6 +60,11 @@ def script_of(text: str) -> str:
 def template_reply(language: str, client_token: str, checklist: list[dict]) -> DraftReply:
     """Deterministic fallback when no model can draft."""
     missing = [c["label"] for c in checklist if c["status"] != "present"]
+    if language == "darija":
+        body = (f"3aslema {client_token},\nwselna talab mte3kom. "
+                + (f"3aychin, ab3thoulna: {', '.join(missing)}." if missing else "9a3din nkhadmou 3al dossier.")
+                + "\nYa3tikom sa7a,\nLe cabinet")
+        return DraftReply(subject="Talab mte3kom", body=body)
     if language == "ar":
         body = (f"السلام عليكم {client_token}،\nتلقينا طلبكم. "
                 + (f"نرجو إرسال الوثائق التالية: {', '.join(missing)}." if missing else "نحن بصدد إعداد الملف.")
@@ -70,6 +76,18 @@ def template_reply(language: str, client_token: str, checklist: list[dict]) -> D
     return DraftReply(subject="Votre demande", body=body)
 
 
+def is_echo(draft: str, request: str) -> bool:
+    """True when the 'reply' mostly repeats the client's own message (a weak-model failure)."""
+    if not request.strip():
+        return False
+    return SequenceMatcher(None, draft.lower(), request.lower()).ratio() > 0.6
+
+
+def _request_part(context: str) -> str:
+    m = re.search(r"<document>\n(.*?)\n</document>", context, re.S)
+    return m.group(1) if m else ""
+
+
 def draft_client_reply(file_id: str, context: str, *, language: str, client_token: str,
                        checklist: list[dict]) -> tuple[DraftReply, str]:
     """Return (masked draft, source). Raises DraftBlocked if the firewall blocks it twice."""
@@ -78,6 +96,10 @@ def draft_client_reply(file_id: str, context: str, *, language: str, client_toke
             draft = router.run("draft_client_reply", context, file_id=file_id)
             source = "model"
         except (router.InvalidOutput, router.LocalModelUnavailable):
+            draft, source = template_reply(language, client_token, checklist), "template"
+        if source == "model" and is_echo(draft.body, _request_part(context)):
+            audit.write("draft.rejected", actor="agent", file_id=file_id, step="draft_client_reply", result="flagged",
+                        reason="draft repeats the client's message; template used")
             draft, source = template_reply(language, client_token, checklist), "template"
         hits = suspicion_hits(draft.subject + "\n" + draft.body)
         if not hits:

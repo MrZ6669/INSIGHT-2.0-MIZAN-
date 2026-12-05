@@ -42,3 +42,15 @@ class DraftReply(BaseModel):
 class AccountantSummary(BaseModel):
     """Output of `summarize_for_accountant` (cloud, masked). French, 5 lines max."""
     lines: list[str] = Field(min_length=1, max_length=5)
+
+
+class InjectionVerdict(BaseModel):
+    """Output of `detect_injection` (local model)."""
+    injection: bool
+    reason: str = Field(default="", max_length=300)
+
+
+class NoteDraft(BaseModel):
+    """Output of `write_internal_note` (local model). Accountant-only."""
+    summary: str = Field(min_length=20, max_length=1500)
+    recommendation: Literal["review"] = "review"

@@ -17,16 +17,19 @@ from sqlalchemy import text as sql
 from app import audit, db, gateway_client
 from app.agent import classify as classify_mod
 from app.agent import documents as docs_mod
-from app.agent import drafting
+from app.agent import drafting, internal_notes
 from app.agent.states import State, transition
+from app.llm import router
 from app.llm.router import LocalModelUnavailable
 from app.outbox import gate
-from app.rules import validation
+from app.rules import red_flags, validation
+from app.security import injection
 
 log = logging.getLogger(__name__)
 PRIORITY = {"high": 2, "normal": 1, "low": 0}
-DEFAULT_PLAN = ["classify_request", "check_documents", "extract_documents", "validate_invoices",
-                "draft_client_reply", "summarize_for_accountant", "propose_for_approval"]
+DEFAULT_PLAN = ["detect_injection", "classify_request", "check_documents", "extract_documents",
+                "validate_invoices", "red_flags", "internal_note_if_needed", "draft_client_reply",
+                "summarize_for_accountant", "propose_for_approval"]
 FORMAT_FR = {"xml": "XML (TEIF)", "pdf_text": "PDF", "photo": "photo", "scan": "scan", "unknown": "fichier"}
 
 
@@ -123,10 +126,15 @@ def _process(file_id: str, text: str) -> None:
     f = _file(file_id)
     audit.write("plan.default", actor="agent", file_id=file_id, step="plan",
                 input_summary=" > ".join(DEFAULT_PLAN), reason="fixed default plan")
+    spans = injection.find(text)
+    if spans:
+        audit.write("injection.stripped", actor="agent", file_id=file_id, step="injection", result="flagged",
+                    input_summary=f"spans={len(spans)} source=request", reason="instruction removed before any model call")
+    clean_text = injection.strip(text)
     try:
-        result, source = classify_mod.classify(text, file_id=file_id)
+        result, source = classify_mod.classify(clean_text, file_id=file_id)
     except LocalModelUnavailable:
-        hint = classify_mod.keyword_classify(text)
+        hint = classify_mod.keyword_classify(clean_text)
         _save_classification(f["request_id"], hint)
         audit.write("request.classify", actor="agent", file_id=file_id, step="classify",
                     result="blocked", data_class="SENSITIVE", target="local",
@@ -144,6 +152,12 @@ def _process(file_id: str, text: str) -> None:
                 input_summary=f"type={result.type} language={result.language} urgency={result.urgency} "
                               f"source={source}",
                 reason="possible instruction inside the request" if result.injection_suspected else None)
+    masked_spans = injection.find(f["body_masked"] or "")
+    if masked_spans or spans:
+        evidence = [{"field": "request_text", "value_ref": s_[:200], "doc_id": None}
+                    for s_ in injection.snippets(f["body_masked"] or "", masked_spans)] or \
+                   [{"field": "request_text", "value_ref": "instruction détectée dans la demande", "doc_id": None}]
+        red_flags.save(file_id, [("PROMPT_INJECTION", evidence)])
     transition(file_id, State.CLASSIFIED, reason=docs_mod.TYPES["types"][result.type]["label_fr"])
     check_and_continue(file_id)
 
@@ -153,7 +167,8 @@ def check_and_continue(file_id: str) -> None:
     f = _file(file_id)
     transition(file_id, State.CHECKING_DOCS, reason="vérification des documents")
     client = _client(f["client_id"])
-    docs = _extract_pending(file_id, f, client)
+    docs, new_ids = _extract_pending(file_id, f, client)
+    _red_flags(file_id, client, [d for d in docs if d["id"] in new_ids])
     items = docs_mod.checklist(f["type"], docs)
     with db.engine().begin() as conn:
         conn.execute(sql("UPDATE files SET required_docs = :d WHERE id = :id"),
@@ -200,8 +215,45 @@ def _extract_pending(file_id: str, f: dict, client: dict | None) -> list[dict]:
         if inv and res["status"] != "unreadable":
             _save_invoice(file_id, f, d["id"], res, inv)
     with db.engine().connect() as conn:
-        return [dict(r) for r in conn.execute(sql("SELECT * FROM documents WHERE file_id = :f"),
+        docs = [dict(r) for r in conn.execute(sql("SELECT * FROM documents WHERE file_id = :f"),
                                               {"f": file_id}).mappings()]
+    return docs, {d["id"] for d in pending}
+
+
+def _detect(file_id: str):  # noqa: ANN202
+    """Local classifier for free-text lines; any failure counts as 'not detected' but is logged."""
+    def run(doc_id: str, lines: list[str]) -> bool:
+        payload = "<document>\n" + "\n".join(lines)[:3000] + "\n</document>"
+        try:
+            return router.run("detect_injection", payload, file_id=file_id).injection
+        except (router.InvalidOutput, LocalModelUnavailable):
+            return False
+    return run
+
+
+def _red_flags(file_id: str, client: dict | None, new_docs: list[dict]) -> None:
+    """Run the red-flag rules on newly extracted documents, then the internal-note trigger."""
+    if not new_docs:
+        return
+    ids = [d["id"] for d in new_docs]
+    with db.engine().connect() as conn:
+        invs = [dict(r) for r in conn.execute(sql("SELECT * FROM invoices WHERE file_id = :f"),
+                                              {"f": file_id}).mappings() if r["doc_id"] in ids]
+        found = [a for inv in invs for a in red_flags.invoice_alerts(inv, conn, client)]
+    found += red_flags.injection_alerts(new_docs, _detect(file_id))
+    red_flags.save(file_id, found)
+    alerts = red_flags.open_alerts(file_id)
+    severities = {a["severity"] for a in alerts}
+    bump = 3 if "critical" in severities else 2 if "warning" in severities else 0
+    if bump:
+        with db.engine().begin() as conn:
+            conn.execute(sql("UPDATE files SET priority = GREATEST(priority, :p) WHERE id = :id"),
+                         {"p": bump, "id": file_id})
+    with db.engine().connect() as conn:
+        has_note = conn.execute(sql("SELECT 1 FROM internal_notes WHERE file_id = :f AND status = 'open'"),
+                                {"f": file_id}).first()
+    if not has_note:
+        internal_notes.create_if_needed(file_id, alerts)
 
 
 def _save_invoice(file_id: str, f: dict, doc_id: str, res: dict, inv: dict) -> None:
@@ -248,7 +300,7 @@ def _draft_and_propose(file_id: str, kind: str, items: list[dict], docs: list[di
     type_label = docs_mod.TYPES["types"].get(f["type"] or "other")["label_fr"]
     context = drafting.client_context(
         client_token=client_token, language=language, script=drafting.script_of(f["body_masked"] or ""),
-        type_label=type_label, request_masked=f["body_masked"] or "", docs_received=received,
+        type_label=type_label, request_masked=injection.strip(f["body_masked"] or ""), docs_received=received,
         checklist=items, corrections=corrections)
     try:
         draft, source = drafting.draft_client_reply(file_id, context, language=language,
@@ -266,10 +318,12 @@ def _draft_and_propose(file_id: str, kind: str, items: list[dict], docs: list[di
     summary = drafting.summarize(file_id, summary_ctx)
     final = drafting.rehydrate(file_id, draft)
     transition(file_id, State.DRAFTED, reason="réponse préparée" if kind == "client_message" else "relance préparée")
-    why = {"plan": DEFAULT_PLAN, "draft_source": source,
+    alerts = [{"code": a["code"], "severity": a["severity"], "legal_basis_key": a["legal_basis_key"]}
+              for a in red_flags.open_alerts(file_id)]
+    why = {"plan": DEFAULT_PLAN, "draft_source": source, "alerts": alerts,
            "documents": [{"id": d["id"], "filename": d["filename"], "type": d["doc_type"], "status": d["status"],
                           "format": d["source_format"]} for d in docs],
-           "checklist": items, "rules": rules_fired, "alerts": [], "summary": summary.lines}
+           "checklist": items, "rules": rules_fired, "summary": summary.lines}
     gate.propose(file_id, kind, {"subject": final.subject, "body": final.body, "language": language,
                                  "body_masked": draft.body}, why)
     transition(file_id, State.WAITING_VALIDATION, reason="en attente de validation du comptable")
@@ -286,3 +340,54 @@ def _save_classification(request_id: str, c) -> None:  # noqa: ANN001 - Classifi
         conn.execute(sql("UPDATE requests SET type = :t, language = :l, urgency = :u, needs = :n WHERE id = :id"),
                      {"t": c.type, "l": c.language, "u": c.urgency, "n": json.dumps(c.needs, ensure_ascii=False),
                       "id": request_id})
+
+
+def propose_einvoice_advice(client_id: str, user: str) -> str:
+    """Scenario 4: the firm drafts e-invoicing advice on its own initiative. Returns the file id.
+
+    The context is the client's token plus public facts (rules, dates); the draft still needs approval.
+    """
+    from app.rules import einvoice
+    client = _client(client_id)
+    if client is None:
+        raise ValueError("unknown client")
+    card = einvoice.readiness(client, paper_sales_invoices=paper_sales_invoices(client_id))
+    file_id = intake("Conseil facturation électronique (initiative du cabinet)", client_id=client_id,
+                     channel="form", sender_ref=None, actor_id=user)
+    language = client["preferred_language"] if client["preferred_language"] in ("fr", "ar", "en") else "fr"
+    with db.engine().begin() as conn:
+        conn.execute(sql("UPDATE requests SET type='other', language=:l, urgency='normal' WHERE id ="
+                         " (SELECT request_id FROM files WHERE id = :f)"), {"l": language, "f": file_id})
+    transition(file_id, State.CLASSIFIED, reason="conseil e-facturation", actor="accountant", actor_id=user)
+    missing = [i["label"] for i in card["items"] if i["state"] != "ok"]
+    status_fr = {"required": "obligatoire", "not_required": "non obligatoire", "unsure": "à confirmer"}[card["status"]]
+    context = "\n".join([
+        "<context>", f"Client : {client['name_token']}", f"Langue de réponse : {language}", "Écriture : latin",
+        "Objet : conseil du cabinet sur la facturation électronique (El Fatoora, format TEIF via TTN)",
+        f"Base : {card['obligation_text']}", f"Statut pour ce client : {status_fr}",
+        f"Éléments à mettre en place : {', '.join(missing) if missing else 'aucun, le client est prêt'}",
+        f"Factures de vente papier reçues ce mois : {card['paper_sales_invoices']}",
+        ("Sanctions annoncées : amendes rapportées de 100 à 500 TND par facture (plafond rapporté 50 000 TND/an), "
+         "à partir du 1er janvier 2028 si la loi de finances 2027 est publiée telle que votée."),
+        "Ton : conseil, rassurant, propose un rendez-vous. Ne pas inventer d'autre date ni d'autre montant.",
+        "</context>"])
+    draft, source = drafting.draft_client_reply(file_id, context, language=language,
+                                                client_token=client["name_token"], checklist=[])
+    final = drafting.rehydrate(file_id, draft)
+    transition(file_id, State.DRAFTED, reason="conseil préparé")
+    why = {"plan": ["einvoice_readiness", "draft_client_reply", "propose_for_approval"], "draft_source": source,
+           "documents": [], "checklist": [], "rules": [], "alerts": [],
+           "summary": [f"E-facturation : {status_fr} (règle {card['rule']}).",
+                       f"À mettre en place : {', '.join(missing) or 'rien'}.",
+                       f"{card['days_until_sanctions']} jours avant le 1er janvier 2028 (sanctions, si publication)."]}
+    gate.propose(file_id, "client_message", {"subject": final.subject, "body": final.body, "language": language,
+                                             "body_masked": draft.body}, why, proposed_by="agent")
+    transition(file_id, State.WAITING_VALIDATION, reason="en attente de validation du comptable")
+    return file_id
+
+
+def paper_sales_invoices(client_id: str) -> int:
+    """Sales invoices of this client received as paper/PDF/photo (in scope of e-invoicing)."""
+    with db.engine().connect() as conn:
+        return conn.execute(sql("SELECT COUNT(*) FROM invoices WHERE client_id = :c AND direction = 'sales'"
+                                " AND source_format <> 'xml'"), {"c": client_id}).scalar()

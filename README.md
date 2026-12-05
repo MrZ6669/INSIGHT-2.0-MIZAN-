@@ -5,8 +5,9 @@ the documents, extracts and validates them, and drafts a reply. **An accountant 
 anything is sent, and every step goes into a hash-chained audit log.
 All data is fictitious. Full spec: `docs/MASTER_PROMPT.md`.
 
-> Status: **Phase 2**. Intake with attachments → local classification → document extraction (TEIF XML, PDF, photo OCR)
-> → validation rules → masked draft + summary (Gemini) → accountant approval → simulated send. Audit log + verify.
+> Status: **Phase 3**. Intake → local classification → extraction (TEIF XML, PDF, photo OCR) → validation →
+> red flags with legal basis → accountant-only internal notes → masked draft (Gemini) → approval → send.
+> Missing-document loop, injection handling, e-invoicing readiness radar. Audit log + verify.
 
 ## Run it (demo)
 
@@ -26,7 +27,15 @@ open http://localhost:8000            # log in as "comptable" with ACCOUNTANT_PA
 a hidden instruction, a missing tax id, an unreadable file), 6 request e-mails (fr/ar/darija), supplier
 master data. Expected results: `data/expected/expected.json`. All names, tax ids and IBANs are invented.
 
-Demo scenario 1 (browser): Nouvelle demande → client "Atlas Textile Demo SA (fictitious)" → attach
+Demo scenarios (browser, files in `data/samples/generated/invoices/`):
+1. Atlas Textile, VAT: `ATL-XML-01.xml` + `ATL-PDF-01.pdf` → À valider → approve.
+2. Café Ribat, Darija text + `CR-IMG-BLUR.jpg` → reminder in Darija → approve → on the dossier page
+   upload `CR-IMG-CLEAN.jpg` → re-check → final reply.
+3. Dar Yasmine, `DY-PDF-RF1.pdf` + `DY-PDF-RF2.pdf` → 4 alerts with legal basis, the hidden
+   instruction highlighted and stripped, an accountant-only internal note, a clean client draft.
+4. Clients → Dar Yasmine card (required, not ready, countdown to 1 Jan 2028) → "Préparer un conseil" → approve.
+
+Scenario 1 in detail (browser): Nouvelle demande → client "Atlas Textile Demo SA (fictitious)" → attach
 `ATL-XML-01.xml` and `ATL-PDF-01.pdf` → the file reaches "À valider" → À valider → Approuver et envoyer.
 
 ## Development
@@ -82,9 +91,20 @@ Every client message is an outbox item `pending_approval`. Only `POST /api/outbo
 session + CSRF header) can approve it, and `gate.send()` refuses anything not approved by a named
 accountant. The refusal is logged (`outbox.send · blocked`). The agent and the Copilot have no approve or send tool.
 
-## Known limits (Phase 2)
+## Suspicion firewall
 
-- Red flags, e-invoicing radar, internal notes, injection handling and Copilot come in phase 3.
+Red-flag alerts and internal notes are stored separately and are visible only on accountant screens
+("Notes internes", the dossier page). They are never put in the drafting context, never sent to the
+cloud (notes are written by the local model) and never put in an outbox payload. Every client draft is
+also checked for suspicion words (fr/ar). A hit blocks the draft and regenerates it; a second hit sends
+the file to "À vérifier".
+
+## Known limits (Phase 3)
+
+- Supplier master data comes from the generated `suppliers.json`. New suppliers are flagged, never auto-added.
+- Duplicate detection works across files, so replaying a scenario twice flags a duplicate. Reset the
+  demo data between replays.
+- Legal articles marked `TODO(confirm)` in `app/rules/legal_basis.json` must be checked by a mentor.
 - The planner uses a fixed default plan (`plan.default` in the log). `plan_file` on the cloud comes later.
 - OCR can misread digits on photos. An amount mismatch on a photo is shown to the accountant but never
   put in a client message. A vision cross-check with the local model is planned.
