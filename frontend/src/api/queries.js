@@ -129,7 +129,7 @@ export function useEinvoiceAdvice() {
 export const useLegalBasis = () => useQuery({ queryKey: ['legal-basis'], queryFn: () => api('/legal-basis'), staleTime: Infinity })
 
 export const useCopilot = () =>
-  useMutation({ mutationFn: (message) => api('/copilot', { method: 'POST', body: { message } }) })
+  useMutation({ mutationFn: ({ message, lang }) => api('/copilot', { method: 'POST', body: { message, lang } }) })
 
 export const useProposeExport = (fileId) => {
   const qc = useQueryClient()

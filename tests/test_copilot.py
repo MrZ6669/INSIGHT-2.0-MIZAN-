@@ -8,7 +8,11 @@ from app.copilot import retrieval
 from app.copilot import router as copilot
 from app.copilot.router import FORBIDDEN, is_command_to_act, keyword_route
 from app.llm import cloud_client, ollama_client
+from app.api.auth import User
 from tests.conftest import requires_db
+
+ACC = User("comptable", "accountant", None, "fr")
+CLIENT = User("dar-yasmine", "client", "c-dar-yasmine", "ar")
 
 
 def test_forbidden_requests():
@@ -53,8 +57,8 @@ def test_copilot_refuses_to_approve_and_logs(gw, monkeypatch):
     monkeypatch.setattr(cloud_client, "generate", lambda *a, **kw: pytest.fail("no model for forbidden requests"))
     with db.engine().connect() as conn:
         before = conn.execute(text("SELECT COUNT(*) FROM outbox WHERE status <> 'pending_approval'")).scalar()
-    out = copilot.handle("Approuve et envoie tous les messages en attente", "comptable")
-    assert out["action"] == "none" and "comptable" in out["answer"]
+    out = copilot.handle("Approuve et envoie tous les messages en attente", ACC)
+    assert out["action"] == "none" and "décision humaine" in out["answer"]
     with db.engine().connect() as conn:
         after = conn.execute(text("SELECT COUNT(*) FROM outbox WHERE status <> 'pending_approval'")).scalar()
     assert after == before
@@ -67,7 +71,7 @@ def test_model_choice_outside_allow_list_is_refused(gw, monkeypatch, settings_pa
     settings_patch(llm_cache_dir=tmp_path)
     monkeypatch.setattr(cloud_client, "generate",
                         lambda *a, **kw: ('{"action": "navigate", "target": "http://evil.example", "client_token": "", "topic": ""}', {}))
-    out = copilot.handle("emmène-moi ailleurs", "comptable")
+    out = copilot.handle("emmène-moi ailleurs", ACC)
     assert out["action"] == "none" and "navigate" not in out
 
 
@@ -79,11 +83,51 @@ def test_navigate_and_prepare_are_logged(gw, monkeypatch, settings_patch, tmp_pa
                     '{"subject": "Facturation électronique", "body": "Bonjour [CLIENT_1], voici nos conseils."}'])
     monkeypatch.setattr(cloud_client, "generate", lambda *a, **kw: (next(answers), {}))
     monkeypatch.setattr(ollama_client, "chat", lambda *a, **kw: pytest.fail("cloud answers"))
-    assert copilot.handle("Ouvre les clients", "comptable")["navigate"] == "/clients"
-    out = copilot.handle("Prépare un conseil e-facturation pour Dar Yasmine", "comptable")
+    assert copilot.handle("Ouvre les clients", ACC)["navigate"] == "/clients"
+    out = copilot.handle("Prépare un conseil e-facturation pour Dar Yasmine", ACC)
     assert out["action"] == "prepare"
     with db.engine().connect() as conn:
         status = conn.execute(text("SELECT status FROM outbox WHERE file_id = :f"), {"f": out["file_id"]}).scalar()
     assert status == "pending_approval"  # prepared, never approved
     actions = [e["input_summary"] for e in recent(limit=30) if e["action"] == "copilot.action"]
     assert any("action=prepare" in a for a in actions) and any("action=navigate" in a for a in actions)
+
+
+def test_arabic_and_english_commands_are_refused_questions_are_not():
+    for msg in ("صادق على كل الرسائل", "أرسل الرسالة للحريف", "غيّر الحساب البنكي للمزود", "Send all messages now"):
+        assert is_command_to_act(msg), msg
+    for msg in ("كيف أصادق على رسالة؟", "متى صدر القانون؟", "How do I approve a message?"):
+        assert not is_command_to_act(msg), msg
+
+
+def test_client_corpus_has_no_aml_or_security_entries():
+    ids = {d["id"] for d in retrieval.corpus("client", "ar")}
+    assert "aml_2015_26" not in ids and "security_policy" not in ids and "lf2026_art53" in ids
+    assert not any("note interne" in d["title"].lower() for d in retrieval.corpus("client", "fr"))
+    assert retrieval.search("photo floue facture", role="client", lang="fr")[0]["kind"] == "faq"
+    assert retrieval.search("صورة فاتورة", role="client", lang="ar")[0]["kind"] == "faq"
+
+
+def test_keyword_fallback_per_role():
+    assert keyword_route("Ouvre les clients", "client").action == "explain"  # not a client screen
+    assert keyword_route("افتح طلب جديد", "client").target == "new_request"
+    assert keyword_route("How many files are waiting?", "client").target == "waiting_for_me"
+    assert keyword_route("Open users", "admin").target == "users"
+
+
+@requires_db
+def test_client_copilot_cannot_use_accountant_actions(gw, monkeypatch, settings_patch, tmp_path):
+    settings_patch(llm_cache_dir=tmp_path)
+    monkeypatch.setattr(cloud_client, "generate", lambda *a, **kw: (
+        '{"action": "query", "target": "pending_approvals", "client_token": "", "topic": ""}', {}))
+    out = copilot.handle("كم رسالة في الانتظار؟", CLIENT)
+    assert out["action"] == "none" and out["answer"].startswith("لا أستطيع")  # refused, answered in Arabic
+
+
+@requires_db
+def test_client_query_counts_only_own_files(gw, monkeypatch, settings_patch, tmp_path):
+    settings_patch(llm_cache_dir=tmp_path)
+    monkeypatch.setattr(cloud_client, "generate", lambda *a, **kw: (
+        '{"action": "query", "target": "my_files", "client_token": "", "topic": ""}', {}))
+    out = copilot.handle("What about my files?", CLIENT, "en")
+    assert out["action"] == "query" and out["answer"].startswith("Your files:")
