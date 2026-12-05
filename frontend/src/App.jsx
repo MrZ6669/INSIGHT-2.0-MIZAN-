@@ -1,6 +1,8 @@
+import { useEffect } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { useMe } from './api/queries.js'
+import { useMe, useSetLocale } from './api/queries.js'
 import Layout from './components/Layout.jsx'
+import { I18nProvider, useI18n } from './i18n/index.jsx'
 import Login from './pages/Login.jsx'
 import Board from './pages/Board.jsx'
 import NewRequest from './pages/NewRequest.jsx'
@@ -9,24 +11,64 @@ import FileDetail from './pages/FileDetail.jsx'
 import Clients from './pages/Clients.jsx'
 import InternalNotes from './pages/InternalNotes.jsx'
 import Approval, { ApprovalList } from './pages/Approval.jsx'
+import { PortalEinvoice, PortalFile, PortalHome, PortalNewRequest } from './pages/Portal.jsx'
+import { SystemStatus, Users } from './pages/Admin.jsx'
 
-export default function App() {
-  const me = useMe()
-  if (me.isLoading) return <p className="p-8 text-slate-500">Chargement…</p>
+// Screens per role. The server enforces the same split: hiding a link is only for comfort.
+function RoleRoutes({ role }) {
+  if (role === 'client') {
+    return (
+      <>
+        <Route index element={<PortalHome />} />
+        <Route path="nouvelle-demande" element={<PortalNewRequest />} />
+        <Route path="dossiers/:fileId" element={<PortalFile />} />
+        <Route path="facturation-electronique" element={<PortalEinvoice />} />
+      </>
+    )
+  }
+  if (role === 'admin') {
+    return (
+      <>
+        <Route index element={<Users />} />
+        <Route path="journal" element={<AuditLog />} />
+        <Route path="systeme" element={<SystemStatus />} />
+      </>
+    )
+  }
+  return (
+    <>
+      <Route index element={<Board />} />
+      <Route path="nouvelle-demande" element={<NewRequest />} />
+      <Route path="journal" element={<AuditLog />} />
+      <Route path="dossiers/:fileId" element={<FileDetail />} />
+      <Route path="validation" element={<ApprovalList />} />
+      <Route path="clients" element={<Clients />} />
+      <Route path="notes-internes" element={<InternalNotes />} />
+      <Route path="validation/:itemId" element={<Approval />} />
+    </>
+  )
+}
+
+function Shell({ me }) {
+  const { t, setLang } = useI18n()
+  const profileLocale = me.data?.locale
+  useEffect(() => { if (profileLocale) setLang(profileLocale, false) }, [profileLocale, setLang])
+  if (me.isLoading) return <p className="p-8 text-slate-500">{t.common.loading}</p>
   if (!me.data) return <Login />
   return (
     <Routes>
-      <Route element={<Layout user={me.data.username} />}>
-        <Route index element={<Board />} />
-        <Route path="nouvelle-demande" element={<NewRequest />} />
-        <Route path="journal" element={<AuditLog />} />
-        <Route path="dossiers/:fileId" element={<FileDetail />} />
-        <Route path="validation" element={<ApprovalList />} />
-        <Route path="clients" element={<Clients />} />
-        <Route path="notes-internes" element={<InternalNotes />} />
-        <Route path="validation/:itemId" element={<Approval />} />
+      <Route element={<Layout me={me.data} />}>
+        {RoleRoutes({ role: me.data.role })}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
   )
+}
+
+export default function App() {
+  const me = useMe()
+  const setLocale = useSetLocale()
+  const signedIn = !!me.data
+  const save = (l) => { if (signedIn) setLocale.mutate(l) }
+  return <I18nProvider onChange={save}><Shell me={me} /></I18nProvider>
 }

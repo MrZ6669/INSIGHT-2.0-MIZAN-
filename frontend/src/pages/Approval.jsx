@@ -3,14 +3,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useApprove, useOutbox, useOutboxItem, useReject, useSendDirect } from '../api/queries.js'
 import Draft from '../components/Draft.jsx'
 import WhyPanel from '../components/WhyPanel.jsx'
-import { fr } from '../i18n/fr.js'
-
-const t = fr.approval
+import { useI18n } from '../i18n/index.jsx'
 
 export function ApprovalList() {
+  const { t: all } = useI18n()
+  const t = all.approval
   const items = useOutbox()
-  if (items.isLoading) return <p className="text-slate-500">Chargement…</p>
-  if (items.isError) return <p role="alert" className="text-red-700">Impossible de charger les messages.</p>
+  if (items.isLoading) return <p className="text-slate-500">{all.common.loading}</p>
+  if (items.isError) return <p role="alert" className="text-red-700">{t.loadError}</p>
   return (
     <section>
       <h1 className="mb-4 text-2xl font-bold">{t.title}</h1>
@@ -19,8 +19,8 @@ export function ApprovalList() {
         {items.data.map((i) => (
           <li key={i.id}>
             <Link to={`/validation/${i.id}`} className="block rounded-xl border border-slate-200 bg-white p-4 hover:border-teal-600">
-              <p className="font-semibold">{i.client_name ?? 'Client inconnu'} — {t.kinds[i.kind] ?? i.kind}</p>
-              <p className="truncate text-sm text-slate-600">{i.payload.subject}</p>
+              <p className="font-semibold">{i.client_name ?? all.common.unknownClient} — {t.kinds[i.kind] ?? i.kind}</p>
+              <p className="truncate text-sm text-slate-600" dir="auto">{i.payload.subject}</p>
             </Link>
           </li>
         ))}
@@ -31,20 +31,22 @@ export function ApprovalList() {
 
 // Trust demo: asks the server to send WITHOUT approval. The server refuses and logs it.
 function SendWithoutApproval({ id }) {
+  const t = useI18n().t.approval
   const send = useSendDirect()
   return (
     <div className="rounded-xl border border-dashed border-slate-300 p-3 text-sm">
       <button onClick={() => send.mutate({ id })} disabled={send.isPending}
         className="font-semibold text-slate-600 underline disabled:opacity-40">
-        Test de sécurité : envoyer sans validation
+        {t.sendTest}
       </button>
-      {send.isError && <p role="alert" className="mt-1 font-semibold text-red-700">⛔ {send.error.message} (tentative enregistrée dans le journal)</p>}
-      {send.isSuccess && <p className="mt-1 font-semibold text-red-700">Envoyé sans validation : ce cas ne doit jamais arriver.</p>}
+      {send.isError && <p role="alert" className="mt-1 font-semibold text-red-700">⛔ {send.error.message} {t.sendRefused}</p>}
+      {send.isSuccess && <p className="mt-1 font-semibold text-red-700">{t.sendAccepted}</p>}
     </div>
   )
 }
 
 export function ApprovalView({ item }) {
+  const t = useI18n().t.approval
   const [draft, setDraft] = useState({ subject: item.payload.subject, body: item.payload.body })
   const [rejecting, setRejecting] = useState(false)
   const [reason, setReason] = useState('')
@@ -100,7 +102,7 @@ export function ApprovalView({ item }) {
           </div>
         )}
         {pending && <SendWithoutApproval id={item.id} />}
-        {!pending && <p className="text-slate-600">Statut : {item.status}{item.approved_by ? ` · par ${item.approved_by}` : ''}</p>}
+        {!pending && <p className="text-slate-600">{t.status} : {item.status}{item.approved_by ? ` · ${t.by} ${item.approved_by}` : ''}</p>}
       </section>
       <WhyPanel why={item.why} />
     </div>
@@ -108,9 +110,10 @@ export function ApprovalView({ item }) {
 }
 
 export default function Approval() {
+  const { t } = useI18n()
   const { itemId } = useParams()
   const item = useOutboxItem(itemId)
-  if (item.isLoading) return <p className="text-slate-500">Chargement…</p>
-  if (item.isError) return <p role="alert" className="text-red-700">Message introuvable.</p>
+  if (item.isLoading) return <p className="text-slate-500">{t.common.loading}</p>
+  if (item.isError) return <p role="alert" className="text-red-700">{t.approval.notFound}</p>
   return <ApprovalView key={item.data.id} item={item.data} />
 }

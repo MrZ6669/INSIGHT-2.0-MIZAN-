@@ -91,7 +91,8 @@ export const useAudit = (filters) => {
 
 export const useVerifyChain = () => useMutation({ mutationFn: () => api('/audit/verify') })
 
-export const useHealth = () => useQuery({ queryKey: ['health'], queryFn: () => api('/health'), refetchInterval: 15000 })
+export const useHealth = (enabled = true) =>
+  useQuery({ queryKey: ['health'], queryFn: () => api('/health'), refetchInterval: 15000, enabled })
 
 export function useDecideAlert() {
   const qc = useQueryClient()

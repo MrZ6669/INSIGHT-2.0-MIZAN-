@@ -1,8 +1,7 @@
 import { useDecideAlert } from '../api/queries.js'
-import { fr } from '../i18n/fr.js'
+import { useI18n } from '../i18n/index.jsx'
 import LegalBasis from './LegalBasis.jsx'
 
-const t = fr.alerts
 const STYLE = {
   critical: ['border-red-300 bg-red-50', '⛔'],
   warning: ['border-amber-300 bg-amber-50', '⚠'],
@@ -10,6 +9,7 @@ const STYLE = {
 }
 
 export default function AlertCard({ alert }) {
+  const t = useI18n().t.alerts
   const decide = useDecideAlert()
   const [cls, icon] = STYLE[alert.severity] ?? STYLE.info
   const isText = (f) => f === 'document_text' || f === 'request_text'
@@ -19,13 +19,13 @@ export default function AlertCard({ alert }) {
         <span aria-hidden="true">{icon}</span>
         <span className="font-semibold">{t.codes[alert.code] ?? alert.code}</span>
         <span className="rounded-full bg-white px-2 text-xs font-medium">{t.severity[alert.severity]}</span>
-        <span className="ml-auto text-xs text-slate-600">{t.status[alert.status]}{alert.decided_by ? ` · ${alert.decided_by}` : ''}</span>
+        <span className="ms-auto text-xs text-slate-600">{t.status[alert.status]}{alert.decided_by ? ` · ${alert.decided_by}` : ''}</span>
       </header>
       <ul className="space-y-1 text-sm">
         {alert.evidence.map((e, i) => (
           <li key={i}>
             <span className="text-slate-600">{t.fields[e.field] ?? e.field} : </span>
-            {isText(e.field) ? <mark className="bg-red-200 px-1 font-mono text-xs">{e.display}</mark> : <span>{String(e.display)}</span>}
+            {isText(e.field) ? <mark dir="auto" className="bg-red-200 px-1 font-mono text-xs">{e.display}</mark> : <span>{String(e.display)}</span>}
           </li>
         ))}
       </ul>

@@ -40,6 +40,8 @@ def test_each_role_reaches_only_its_endpoints(login):
     assert admin.get("/api/audit").status_code == 200 and admin.get("/api/admin/users").status_code == 200
     assert acc.get("/api/admin/users").status_code == 403 and acc.get("/api/portal/files").status_code == 403
     assert acc.get("/api/files").status_code == 200
+    legal = client.get("/api/legal-basis").json()
+    assert "lf2026_art53" in legal and "aml_2015_26" not in legal and "aml_2015_26" in acc.get("/api/legal-basis").json()
 
 
 def _file_for(client_id: str, state: str) -> str:

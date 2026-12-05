@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link } from 'react-router-dom'
 import { useClients, useCreateRequest } from '../api/queries.js'
-import { fr } from '../i18n/fr.js'
-
-const t = fr.newRequest
+import { fmt, useI18n } from '../i18n/index.jsx'
 
 export default function NewRequest() {
+  const { t: all } = useI18n()
+  const t = all.newRequest
   const clients = useClients()
   const create = useCreateRequest()
   const [files, setFiles] = useState([])
@@ -43,7 +43,7 @@ export default function NewRequest() {
           <span className="text-sm text-slate-600">{t.files}</span>
           <input key={inputKey} type="file" multiple accept=".pdf,.xml,.jpg,.jpeg,.png"
             onChange={(e) => setFiles([...e.target.files])} className="mt-1 block" />
-          {files.length > 0 && <span className="text-sm text-slate-500">{files.length} fichier(s)</span>}
+          {files.length > 0 && <span className="text-sm text-slate-500">{fmt(all.common.files, { n: files.length })}</span>}
         </label>
         {create.isError && <p role="alert" className="text-sm text-red-700">{create.error.message}</p>}
         {create.isSuccess && (

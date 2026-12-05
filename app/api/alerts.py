@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from app import audit, db, gateway_client, rules
-from app.api.auth import current_user
+from app.api.auth import User, current_user, session_user
 
 router = APIRouter(prefix="/api", tags=["alerts"])
 LEGAL = rules.load("legal_basis.json")["entries"]
@@ -25,8 +25,11 @@ def _now() -> datetime:
 
 
 @router.get("/legal-basis")
-def legal_basis(_: str = Depends(current_user)) -> dict:
-    return LEGAL
+def legal_basis(user: User = Depends(session_user)) -> dict:
+    """Public law texts. A client gets only the entries their portal uses (same list as their Copilot)."""
+    from app.copilot.retrieval import LEGAL_FOR_ROLE
+    allowed = LEGAL_FOR_ROLE.get(user.role)
+    return LEGAL if allowed is None else {k: v for k, v in LEGAL.items() if k in allowed}
 
 
 @router.post("/alerts/{alert_id}/decision")

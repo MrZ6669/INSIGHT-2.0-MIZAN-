@@ -1,0 +1,52 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import Copilot from '../components/Copilot.jsx'
+import { I18nProvider } from '../i18n/index.jsx'
+import Login from './Login.jsx'
+import { PortalHome } from './Portal.jsx'
+
+const json = (data) => Promise.resolve(new Response(JSON.stringify(data), { headers: { 'content-type': 'application/json' } }))
+
+function wrap(ui) {
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <I18nProvider><MemoryRouter>{ui}</MemoryRouter></I18nProvider>
+    </QueryClientProvider>,
+  )
+}
+
+beforeEach(() => localStorage.clear())
+
+test('switching to Arabic turns the page right-to-left', () => {
+  globalThis.fetch = vi.fn(() => new Promise(() => {}))
+  wrap(<Login />)
+  fireEvent.change(screen.getByLabelText('Langue'), { target: { value: 'ar' } })
+  expect(document.documentElement.dir).toBe('rtl')
+  expect(screen.getByRole('button', { name: 'دخول' })).toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('اللغة'), { target: { value: 'en' } })
+  expect(document.documentElement.dir).toBe('ltr')
+  expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+})
+
+test('portal shows neutral statuses and a banner when the firm waits for the client', async () => {
+  globalThis.fetch = vi.fn((url) => (String(url).includes('/portal/files')
+    ? json([{ id: 'f1', status: 'waiting_for_you', type: 'invoice_to_record', created_at: '2026-12-05T10:00:00Z', messages: 1 },
+      { id: 'f2', status: 'in_progress', type: 'vat_monthly', created_at: '2026-12-05T09:00:00Z', messages: 0 }])
+    : json({ username: 'dar-yasmine', role: 'client', client_name: 'Dar Yasmine', locale: 'fr' })))
+  wrap(<PortalHome />)
+  expect(await screen.findByText('En attente de vous')).toBeInTheDocument()
+  expect(screen.getByText('En cours de traitement')).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('attend un document')
+})
+
+test('the copilot sends the UI language and shows client examples', async () => {
+  localStorage.setItem('mizan.lang', 'en')
+  globalThis.fetch = vi.fn(() => json({ action: 'query', answer: 'Your files: 1 in progress, 0 waiting for you, 0 done.' }))
+  wrap(<Copilot role="client" />)
+  fireEvent.click(screen.getByRole('button', { name: /Copilot/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'How are my files going?' }))
+  expect(await screen.findByText(/Your files:/)).toBeInTheDocument()
+  await waitFor(() => expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toEqual(
+    { message: 'How are my files going?', lang: 'en' }))
+})
