@@ -24,6 +24,8 @@ KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
     ("year_end_closing", ("bilan", "clôture", "cloture", "états financiers", "year-end", "الموازنة")),
     ("bank_loan_file", ("crédit", "credit", "prêt", "pret", "banque", "loan", "قرض")),
     ("new_client_onboarding", ("nouveau client", "création", "ouvrir un dossier", "new client")),
+    # A question about e-invoicing rules is not an invoice to record.
+    ("other", ("fatoora", "facturation électronique", "facture électronique", "الفوترة الإلكترونية")),
     ("invoice_to_record", ("facture", "invoice", "reçu", "ticket", "فاتورة", "factura")),
 ]
 URGENT = ("urgent", "asap", "aujourd'hui", "demain", "pénalité", "penalite", "عاجل", "fissa", "deadline")

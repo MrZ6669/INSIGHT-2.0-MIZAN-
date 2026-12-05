@@ -21,3 +21,9 @@ def test_keyword_fallback_type_and_urgency():
 
 def test_keyword_fallback_other():
     assert keyword_classify("Bonjour, comment allez-vous ?").type == "other"
+
+
+def test_einvoicing_question_is_not_an_invoice_to_record():
+    from app.agent.classify import keyword_classify
+    assert keyword_classify("السلام عليكم، هل نحن ملزمون بالفوترة الإلكترونية؟").type == "other"
+    assert keyword_classify("Ci-joint la facture du fournisseur à enregistrer").type == "invoice_to_record"
