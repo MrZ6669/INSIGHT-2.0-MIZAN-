@@ -1102,12 +1102,9 @@ export const AppProvider: React.FC<{
      ====================================================== */
 
   const getClientInvoicingSettings: AppContextValue['getClientInvoicingSettings'] = (clientId) => {
-    return (
-      invoicingSettings.find((s) => s.clientId === clientId) || {
-        ...DEFAULT_INVOICING_SETTINGS_TEMPLATE,
-        clientId,
-      }
-    );
+    // Saved settings may hold only some fields: the template fills the rest, so no page reads an undefined list.
+    const saved = invoicingSettings.find((s) => s.clientId === clientId);
+    return { ...DEFAULT_INVOICING_SETTINGS_TEMPLATE, ...(saved || {}), clientId };
   };
 
   const updateClientInvoicingSettings: AppContextValue['updateClientInvoicingSettings'] = (

@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import date, timedelta
+from pathlib import Path
 
 from sqlalchemy import text
 
@@ -155,8 +156,16 @@ def _invoicing(cid: str, company: str, customers: list[tuple[str, str]], product
                invoices: list[dict]) -> None:
     """invoices: {n, cust, lines:[(product, qty)], ago_days, due_days, paid: 'full'|'part'|None}."""
     now = TODAY.isoformat()
+    cfg = json.loads((Path(__file__).resolve().parent / "rules" / "config.json").read_text())
     _record("invoicing_settings", {"id": f"set-{cid}", "clientId": cid, "companyName": company,
-                                   "invoicePrefix": "FV", "defaultPaymentTerms": "30 jours", "createdAt": now})
+                                   "logoText": company[:2].upper(), "headerSubtitle": company,
+                                   "invoicePrefix": "FV", "quotePrefix": "DV", "deliveryPrefix": "BL",
+                                   "creditPrefix": "AV", "nextInvoiceSeq": len(invoices) + 1, "nextQuoteSeq": 1,
+                                   "nextDeliverySeq": 1, "nextCreditSeq": 1,
+                                   "defaultTimbreFiscal": cfg["timbre_fiscal_m"] / 1000,
+                                   "availableVatRates": cfg["vat_rates_percent"], "defaultVatRate": 19,
+                                   "defaultPaymentTerms": "30 jours", "ribBankInfo": "Banque (fictive)",
+                                   "footerNote": "Document de démonstration fictif.", "createdAt": now})
     cust = {}
     for i, (name, city) in enumerate(customers):
         cust[name] = _record("customer", {"id": f"cus-{cid}-{i}", "clientId": cid, "name": name,
