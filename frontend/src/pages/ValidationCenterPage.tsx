@@ -1,5 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { ClientFolderBar, useClientFolder } from '../components/ui/ClientFolderBar';
+import { ClientChip, ClientFolderBar, ClientSection, clientColor, groupByClient, useClientFolder } from '../components/ui/ClientFolderBar';
+
+// What the human is asked to approve (display only; the gate on the server decides what each kind does).
+const KIND_LABELS: Record<string, string> = {
+  client_message: 'Message au client',
+  reminder: 'Relance pièces manquantes',
+  einvoice_advice: 'Conseil e-facturation',
+  export: 'Export comptable',
+  master_data_change: 'Changement de données',
+  close_file: 'Clôture de dossier',
+};
+const cid = (v: { clientId?: string | null; client: string }) => v.clientId || v.client;
 import {
   AlertTriangle,
   Check,
@@ -22,7 +33,7 @@ export const ValidationCenterPage: React.FC = () => {
   const folder = useClientFolder();
   const validations = folder.filter(all_validations);
 
-  const [selectedId, setSelectedId] = useState<string>(validations[0]?.id || '');
+  const [selectedId, setSelectedId] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'all' | ValidationStatus>('all');
   const [actionModal, setActionModal] = useState<{
     id: string;
@@ -34,8 +45,12 @@ export const ValidationCenterPage: React.FC = () => {
     return validations.filter((v) => statusFilter === 'all' || v.status === statusFilter);
   }, [validations, statusFilter]);
 
+  // Default: the first card as displayed (client sections in order), preferring one still to approve.
+  const firstShown = groupByClient(filtered, (v) => ({ id: cid(v), name: v.client })).flatMap((g) => g.items);
   const selectedItem =
-    validations.find((v) => v.id === selectedId) || filtered[0] || validations[0];
+    filtered.find((v) => v.id === selectedId) ||
+    firstShown.find((v) => v.status === 'pending') ||
+    firstShown[0];
 
   const pendingCount = validations.filter((v) => v.status === 'pending').length;
   const approvedCount = validations.filter((v) => v.status === 'approved').length;
@@ -108,64 +123,67 @@ export const ValidationCenterPage: React.FC = () => {
       {/* Main Split: Validation Queue + Decision Detail Panel */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         {/* Queue */}
-        <Card padding="none" className="xl:col-span-6 overflow-hidden">
-          <div className="divide-y divide-slate-100 max-h-[680px] overflow-y-auto">
-            {filtered.map((item) => {
-              const isSelected = selectedItem?.id === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => setSelectedId(item.id)}
-                  className={`w-full p-4 text-start transition-colors ${
-                    isSelected ? 'bg-[#7C3AED]/[0.05]' : 'hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[11px] font-bold text-[#172554]">
-                        {item.id}
-                      </span>
-                      <AgentBadge agentId={item.agent} lang={language} />
-                    </div>
-                    {renderStatusBadge(item.status)}
-                  </div>
-
-                  <p className="text-xs font-semibold text-[#0F172A]">{item.pendingAction}</p>
-                  <p className="text-[11px] text-[#3B82F6] font-medium mt-1">
-                    {item.aiRecommendation}
-                  </p>
-
-                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748B]">
-                    <span>
-                      {item.client} · <span className="font-mono">{item.relatedDocument}</span>
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <Badge
-                        variant={
-                          item.priority === 'urgent'
-                            ? 'danger'
-                            : item.priority === 'high'
-                            ? 'warning'
-                            : 'neutral'
-                        }
+        <Card padding="none" className="xl:col-span-6 overflow-hidden bg-[#F8FAFC]">
+          <div className="max-h-[760px] space-y-3 overflow-y-auto p-3">
+            {filtered.length === 0 && (
+              <p className="p-4 text-center text-xs text-[#64748B]">Aucun élément pour ce filtre.</p>
+            )}
+            {groupByClient(filtered, (v) => ({ id: cid(v), name: v.client })).map((group) => (
+              <ClientSection
+                key={group.id}
+                id={group.id}
+                name={group.name}
+                count={group.items.length}
+                flagged={group.items.filter((v) => v.status === 'pending').length}
+                flaggedLabel="à valider"
+              >
+                <div className="space-y-2.5">
+                  {group.items.map((item) => {
+                    const isSelected = selectedItem?.id === item.id;
+                    const kind = (item as typeof item & { kind?: string }).kind ?? '';
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => setSelectedId(item.id)}
+                        className={`w-full rounded-xl border bg-white p-3.5 text-start text-xs transition-all hover:shadow-md ${
+                          isSelected ? 'border-[#7C3AED] ring-2 ring-[#7C3AED]/20' : 'border-slate-200'
+                        }`}
+                        style={{ borderInlineStart: `4px solid ${clientColor(cid(item))}` }}
                       >
-                        {item.priority === 'urgent'
-                          ? 'Urgent'
-                          : item.priority === 'high'
-                          ? 'Haute'
-                          : 'Normale'}
-                      </Badge>
-                      <span className="tabular-nums">{item.date}</span>
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
+                        <div className="flex items-start justify-between gap-2">
+                          <ClientChip id={cid(item)} name={item.client} />
+                          {renderStatusBadge(item.status)}
+                        </div>
+                        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                          <span className="rounded-md bg-[#172554]/[0.06] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#172554]">
+                            {KIND_LABELS[kind] ?? kind}
+                          </span>
+                          <AgentBadge agentId={item.agent} lang={language} />
+                        </div>
+                        <p className="mt-2 text-sm font-semibold text-[#0F172A] line-clamp-1">{item.pendingAction}</p>
+                        {item.aiRecommendation && (
+                          <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-[#64748B]">{item.aiRecommendation}</p>
+                        )}
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[11px] text-[#64748B]">
+                          <span className="font-mono truncate max-w-[55%]">{item.relatedDocument || '—'}</span>
+                          <div className="flex items-center gap-2">
+                            <Badge variant={item.priority === 'urgent' ? 'danger' : item.priority === 'high' ? 'warning' : 'neutral'}>
+                              {item.priority === 'urgent' ? 'Urgent' : item.priority === 'high' ? 'Haute' : 'Normale'}
+                            </Badge>
+                            <span className="tabular-nums">{item.date}</span>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </ClientSection>
+            ))}
           </div>
         </Card>
 
         {/* Detail & Human Decision Panel */}
-        <Card className="xl:col-span-6 space-y-4">
+        <Card className="xl:col-span-6 space-y-4 xl:sticky xl:top-4 xl:self-start">
           {selectedItem ? (
             <>
               <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
