@@ -3,36 +3,8 @@ import { applyDomLanguage } from '../i18n/dom';
 import { api, ApiError, form } from '../api';
 import {
   DEFAULT_INVOICING_SETTINGS_TEMPLATE,
-  INITIAL_ACCOUNTANTS,
-  INITIAL_ACCOUNTING_PERIODS,
-  INITIAL_ACCOUNTING_TASKS,
-  INITIAL_ACTIVITY_LOGS,
-  INITIAL_ANALYZED_FILES,
-  INITIAL_ANOMALIES,
-  INITIAL_CATALOG_PRODUCTS,
-  INITIAL_CLIENT_COMPANIES,
-  INITIAL_CLIENT_FILES,
-  INITIAL_CLIENT_FOLDERS,
-  INITIAL_CLIENT_MESSAGES,
-  INITIAL_CLIENT_REQUESTS,
-  INITIAL_COMMERCIAL_CUSTOMERS,
-  INITIAL_COMMERCIAL_SUPPLIERS,
-  INITIAL_CREDIT_NOTES,
-  INITIAL_DELIVERY_NOTES,
-  INITIAL_DOCUMENTS,
-  INITIAL_GLOBAL_EVENTS,
-  INITIAL_INVOICE_PAYMENTS,
-  INITIAL_INVOICING_SETTINGS,
-  INITIAL_MISSING_DOC_REQUESTS,
-  INITIAL_NOTIFICATIONS,
-  INITIAL_ONBOARDING_DOCUMENTS,
-  INITIAL_PLATFORM_USERS,
   INITIAL_ROLE_PERMISSIONS,
-  INITIAL_SALES_INVOICES,
-  INITIAL_SALES_QUOTES,
   INITIAL_SYSTEM_SETTINGS,
-  INITIAL_TRANSACTIONS,
-  INITIAL_VALIDATIONS,
   MONTHS_FR,
   ONBOARDING_DOC_TEMPLATES,
 } from '../data/constants';
@@ -182,7 +154,7 @@ interface AppContextValue {
   validations: ValidationItem[];
   activityLogs: ActivityLogEntry[];
   notifications: NotificationItem[];
-  // Coherent KPI counters anchored to hackathon spec (248, 186, 12, 8) + dynamic deltas
+  // KPI counters computed by the server from the database (no fixed numbers)
   kpis: {
     documentsAnalyzed: number;
     transactionsReconciled: number;
@@ -429,7 +401,7 @@ export const AppProvider: React.FC<{
 
   const initialUsers = Array.isArray(persisted?.platformUsers)
     ? persisted.platformUsers
-    : INITIAL_PLATFORM_USERS;
+    : [];
 
   const resolvedPersistedUser = useMemo(() => {
     if (initialUser !== null) return initialUser;
@@ -442,25 +414,27 @@ export const AppProvider: React.FC<{
   }, []);
 
   const [language, setLanguage] = useState<Language>(
-    persisted?.language || persisted?.systemSettings?.defaultLanguage || 'fr'
+    persisted?.language ||
+      ((typeof window !== 'undefined' && window.localStorage?.getItem('mizan.language')) as Language | null) ||
+      'fr'
   );
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(resolvedPersistedUser);
   const isAuthenticated = Boolean(currentUser);
-  const [analyzedFiles, setAnalyzedFiles] = useState<AnalyzedFileItem[]>(INITIAL_ANALYZED_FILES);
-  const [transactions, setTransactions] = useState<BankTransaction[]>(INITIAL_TRANSACTIONS);
-  const [anomalies, setAnomalies] = useState<AnomalyItem[]>(INITIAL_ANOMALIES);
+  const [analyzedFiles, setAnalyzedFiles] = useState<AnalyzedFileItem[]>([]);
+  const [transactions, setTransactions] = useState<BankTransaction[]>([]);
+  const [anomalies, setAnomalies] = useState<AnomalyItem[]>([]);
   const [documents, setDocuments] = useState<ManagedDocument[]>(
-    Array.isArray(persisted?.documents) ? persisted.documents : INITIAL_DOCUMENTS
+    Array.isArray(persisted?.documents) ? persisted.documents : []
   );
   const [clientRequests, setClientRequests] = useState<ClientRequest[]>(
-    Array.isArray(persisted?.clientRequests) ? persisted.clientRequests : INITIAL_CLIENT_REQUESTS
+    Array.isArray(persisted?.clientRequests) ? persisted.clientRequests : []
   );
-  const [validations, setValidations] = useState<ValidationItem[]>(INITIAL_VALIDATIONS);
+  const [validations, setValidations] = useState<ValidationItem[]>([]);
   const [activityLogs, setActivityLogs] = useState<ActivityLogEntry[]>(
-    Array.isArray(persisted?.activityLogs) ? persisted.activityLogs : INITIAL_ACTIVITY_LOGS
+    Array.isArray(persisted?.activityLogs) ? persisted.activityLogs : []
   );
   const [notifications, setNotifications] = useState<NotificationItem[]>(
-    Array.isArray(persisted?.notifications) ? persisted.notifications : INITIAL_NOTIFICATIONS
+    Array.isArray(persisted?.notifications) ? persisted.notifications : []
   );
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [autoThreshold, setAutoThreshold] = useState<number>(
@@ -476,16 +450,16 @@ export const AppProvider: React.FC<{
   // Phase 2 Admin & Shared Multi-Role State
   const [platformUsers, setPlatformUsers] = useState<PlatformUser[]>(initialUsers);
   const [accountants, setAccountants] = useState<AccountantProfile[]>(
-    Array.isArray(persisted?.accountants) ? persisted.accountants : INITIAL_ACCOUNTANTS
+    Array.isArray(persisted?.accountants) ? persisted.accountants : []
   );
   const [clientCompanies, setClientCompanies] = useState<ClientCompany[]>(
-    Array.isArray(persisted?.clientCompanies) ? persisted.clientCompanies : INITIAL_CLIENT_COMPANIES
+    Array.isArray(persisted?.clientCompanies) ? persisted.clientCompanies : []
   );
   const [rolePermissions, setRolePermissions] = useState<RolePermissionsMap>(
     persisted?.rolePermissions || INITIAL_ROLE_PERMISSIONS
   );
   const [globalEvents, setGlobalEvents] = useState<GlobalMonitoringEvent[]>(
-    Array.isArray(persisted?.globalEvents) ? persisted.globalEvents : INITIAL_GLOBAL_EVENTS
+    Array.isArray(persisted?.globalEvents) ? persisted.globalEvents : []
   );
   const [systemSettings, setSystemSettings] = useState<SystemSettingsConfig>(
     persisted?.systemSettings || INITIAL_SYSTEM_SETTINGS
@@ -494,140 +468,80 @@ export const AppProvider: React.FC<{
   const [missingDocRequests, setMissingDocRequests] = useState<MissingDocumentRequest[]>(
     Array.isArray(persisted?.missingDocRequests)
       ? persisted.missingDocRequests
-      : INITIAL_MISSING_DOC_REQUESTS
+      : []
   );
   const [clientMessages, setClientMessages] = useState<ClientMessage[]>(
-    Array.isArray(persisted?.clientMessages) ? persisted.clientMessages : INITIAL_CLIENT_MESSAGES
+    Array.isArray(persisted?.clientMessages) ? persisted.clientMessages : []
   );
   // Phase 4 Tunisian Accounting Workspace State
   const [onboardingDocs, setOnboardingDocs] = useState<OnboardingDocument[]>(
-    Array.isArray(persisted?.onboardingDocs) ? persisted.onboardingDocs : INITIAL_ONBOARDING_DOCUMENTS
+    Array.isArray(persisted?.onboardingDocs) ? persisted.onboardingDocs : []
   );
   const [clientFolders, setClientFolders] = useState<ClientFolder[]>(
-    Array.isArray(persisted?.clientFolders) ? persisted.clientFolders : INITIAL_CLIENT_FOLDERS
+    Array.isArray(persisted?.clientFolders) ? persisted.clientFolders : []
   );
   const [clientFiles, setClientFiles] = useState<ClientFile[]>(
-    Array.isArray(persisted?.clientFiles) ? persisted.clientFiles : INITIAL_CLIENT_FILES
+    Array.isArray(persisted?.clientFiles) ? persisted.clientFiles : []
   );
   const [accountingPeriods, setAccountingPeriods] = useState<AccountingPeriod[]>(
     Array.isArray(persisted?.accountingPeriods)
       ? persisted.accountingPeriods
-      : INITIAL_ACCOUNTING_PERIODS
+      : []
   );
   const [accountingTasks, setAccountingTasks] = useState<AccountingTask[]>(
-    Array.isArray(persisted?.accountingTasks) ? persisted.accountingTasks : INITIAL_ACCOUNTING_TASKS
+    Array.isArray(persisted?.accountingTasks) ? persisted.accountingTasks : []
   );
   // Phase 5 Tunisian Invoicing State
   const [commercialCustomers, setCommercialCustomers] = useState<CommercialCustomer[]>(
     Array.isArray(persisted?.commercialCustomers)
       ? persisted.commercialCustomers
-      : INITIAL_COMMERCIAL_CUSTOMERS
+      : []
   );
   const [commercialSuppliers, setCommercialSuppliers] = useState<CommercialSupplier[]>(
     Array.isArray(persisted?.commercialSuppliers)
       ? persisted.commercialSuppliers
-      : INITIAL_COMMERCIAL_SUPPLIERS
+      : []
   );
   const [catalogProducts, setCatalogProducts] = useState<CatalogProduct[]>(
     Array.isArray(persisted?.catalogProducts)
       ? persisted.catalogProducts
-      : INITIAL_CATALOG_PRODUCTS
+      : []
   );
   const [salesInvoices, setSalesInvoices] = useState<SalesInvoice[]>(
-    Array.isArray(persisted?.salesInvoices) ? persisted.salesInvoices : INITIAL_SALES_INVOICES
+    Array.isArray(persisted?.salesInvoices) ? persisted.salesInvoices : []
   );
   const [salesQuotes, setSalesQuotes] = useState<SalesQuote[]>(
-    Array.isArray(persisted?.salesQuotes) ? persisted.salesQuotes : INITIAL_SALES_QUOTES
+    Array.isArray(persisted?.salesQuotes) ? persisted.salesQuotes : []
   );
   const [deliveryNotes, setDeliveryNotes] = useState<DeliveryNote[]>(
-    Array.isArray(persisted?.deliveryNotes) ? persisted.deliveryNotes : INITIAL_DELIVERY_NOTES
+    Array.isArray(persisted?.deliveryNotes) ? persisted.deliveryNotes : []
   );
   const [creditNotes, setCreditNotes] = useState<CreditNote[]>(
-    Array.isArray(persisted?.creditNotes) ? persisted.creditNotes : INITIAL_CREDIT_NOTES
+    Array.isArray(persisted?.creditNotes) ? persisted.creditNotes : []
   );
   const [invoicePayments, setInvoicePayments] = useState<InvoicePayment[]>(
     Array.isArray(persisted?.invoicePayments)
       ? persisted.invoicePayments
-      : INITIAL_INVOICE_PAYMENTS
+      : []
   );
   const [invoicingSettings, setInvoicingSettings] = useState<ClientInvoicingSettings[]>(
     Array.isArray(persisted?.invoicingSettings)
       ? persisted.invoicingSettings
-      : INITIAL_INVOICING_SETTINGS
+      : []
   );
 
   useEffect(() => {
+    // Only the UI language is kept in the browser. Workspace data (clients, documents, invoices…) is never
+    // written to localStorage: the server is the only source, and nothing stays behind on a shared computer.
     if (typeof window === 'undefined' || !window.localStorage || initialUser !== null) return;
     try {
-      const payload: PersistedWorkspace = {
-        currentUser,
-        language,
-        platformUsers,
-        accountants,
-        clientCompanies,
-        onboardingDocs,
-        clientFolders,
-        clientFiles,
-        accountingPeriods,
-        accountingTasks,
-        clientRequests,
-        missingDocRequests,
-        clientMessages,
-        documents,
-        rolePermissions,
-        systemSettings,
-        globalEvents,
-        activityLogs,
-        notifications,
-        autoThreshold,
-        requireValidationForAll,
-        commercialCustomers,
-        commercialSuppliers,
-        catalogProducts,
-        salesInvoices,
-        salesQuotes,
-        deliveryNotes,
-        creditNotes,
-        invoicePayments,
-        invoicingSettings,
-      };
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem('comptaflow_workspace_v3');
+      window.localStorage.setItem('mizan.language', language);
     } catch {
-      // Ignore storage quota errors in demo mode
+      // storage unavailable: nothing to keep
     }
-  }, [
-    initialUser,
-    currentUser,
-    language,
-    platformUsers,
-    accountants,
-    clientCompanies,
-    onboardingDocs,
-    clientFolders,
-    clientFiles,
-    accountingPeriods,
-    accountingTasks,
-    clientRequests,
-    missingDocRequests,
-    clientMessages,
-    documents,
-    rolePermissions,
-    systemSettings,
-    globalEvents,
-    activityLogs,
-    notifications,
-    autoThreshold,
-    requireValidationForAll,
-    commercialCustomers,
-    commercialSuppliers,
-    catalogProducts,
-    salesInvoices,
-    salesQuotes,
-    deliveryNotes,
-    creditNotes,
-    invoicePayments,
-    invoicingSettings,
-  ]);
+  }, [initialUser, language]);
 
   const isRTL = language === 'ar';
 
@@ -746,8 +660,6 @@ export const AppProvider: React.FC<{
 
 
 
-  // Baseline dashboard numbers from specification: 248 docs, 186 reconciled, 12 anomalies, 8 validations
-  // Plus live deltas from user interactions!
 
   const formatNowTimestamp = () => {
     const now = new Date();
@@ -872,7 +784,7 @@ export const AppProvider: React.FC<{
           : fileName.toLowerCase().endsWith('.jpg') || fileName.toLowerCase().endsWith('.jpeg')
           ? 'JPG'
           : 'PDF',
-        fileSize: '340 Ko',
+        fileSize: '',
         uploadDate: today,
         uploadedBy: currentUser?.name || 'Client',
         uploadedByRole: currentUser?.role || 'client',
@@ -1209,7 +1121,7 @@ export const AppProvider: React.FC<{
       month: invMonth,
       fileName,
       fileType: 'PDF',
-      fileSize: '185 Ko',
+      fileSize: '',
       uploadDate: today,
       uploadedBy: actor,
       uploadedByRole: 'client',
@@ -1229,7 +1141,7 @@ export const AppProvider: React.FC<{
       id: `doc-${cfId}`,
       fileName,
       fileType: 'PDF',
-      fileSize: '185 Ko',
+      fileSize: '',
       category: 'invoices',
       client: invoice.companyName,
       clientId: invoice.clientId,

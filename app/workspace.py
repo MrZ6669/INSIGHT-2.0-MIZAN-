@@ -480,6 +480,8 @@ def _documents(client_ids: list[str] | None, visible_only: bool) -> list[dict]:
         conds.append("d.client_visible = 1")
     where = ("WHERE " + " AND ".join(conds)) if conds else ""
     return _rows("SELECT d.id, d.file_id, d.filename, d.ext, d.kind, d.doc_type, d.source_format, d.status,"
+                 " d.ocr_confidence, i.confidence AS inv_confidence,"
+                 " (d.text_masked REGEXP '(^|[^A-Za-z])(TND|DT)([^A-Za-z]|$)') AS currency_tnd,"
                  " d.status_reason, d.folder, d.period, d.client_visible, d.uploaded_by, d.created_at, f.client_id,"
                  " c.display_name AS client_name, i.id AS inv_id, i.direction, i.supplier_token, i.buyer_token,"
                  " i.supplier_tax_id_token, i.number, i.date AS inv_date, i.invoice_lines, i.ht_m, i.vat_m,"
@@ -525,39 +527,93 @@ def _reason_fr(reason: str) -> str:
     return reason
 
 
+CHECK_FR = {  # what each validation rule means, for the accountant
+    "FIELDS_PRESENT": "Champs obligatoires présents", "TOTAL_MISMATCH": "HT + TVA + timbre = TTC",
+    "LINES_SUM": "Somme des lignes = HT", "VAT_SUM": "TVA des lignes = TVA", "VAT_RATE_UNUSUAL": "Taux de TVA connu",
+    "TAX_ID_MISSING": "Matricule fiscal du fournisseur présent", "TAX_ID_MALFORMED": "Format du matricule fiscal",
+    "DATE_FUTURE": "Date pas dans le futur", "DATE_TOO_OLD": "Facture pas trop ancienne",
+    "DATE_OUT_OF_PERIOD": "Date dans la période", "DATE_INVALID": "Date lisible", "XML_SCHEMA": "Schéma XML (TEIF)",
+    "LOW_CONFIDENCE": "Lecture fiable"}
+SOURCE_FR = {"pdf_text": "texte du PDF", "xml": "facture électronique XML", "photo": "photo (OCR)",
+             "unknown": "format inconnu"}
+BLOCKING = {"TOTAL_MISMATCH", "VAT_SUM", "LINES_SUM", "XML_SCHEMA", "DATE_INVALID"}
+
+
 def _analyzed(d: dict, names: dict) -> dict:
-    checks = json.loads(d["checks"]) if d.get("checks") else {}
+    """What the agent READ in one document, and nothing else. Every figure comes from the extraction stored in
+    `invoices` (parsed from the document itself) and the validation checks run on it: a field that is not in the
+    document is null and shown as absent; the confidence is the measured reading confidence times the share of
+    checks passed, never a fixed number."""
+    checks = json.loads(d["checks"]) if d.get("checks") else []
+    checks = [c for c in checks if isinstance(c, dict)] if isinstance(checks, list) else []
     lines = json.loads(d["invoice_lines"]) if d.get("invoice_lines") else []
-    problems = [k for k, v in (checks.items() if isinstance(checks, dict) else []) if v is False]
-    ht, vat = d.get("ht_m") or 0, d.get("vat_m") or 0
+    lines = [li for li in lines if isinstance(li, dict)] if isinstance(lines, list) else []
+    failed = [c for c in checks if not c.get("ok")]
     status = {"present": "analyzed", "pending": "analyzing", "invalid": "attention", "unreadable": "attention"}
-    reason = _reason_fr(d.get("status_reason") or "")
-    vision = "local vision model" in (d.get("status_reason") or "")
+    raw_reason = d.get("status_reason") or ""
+    reason = _reason_fr(raw_reason)
+    vision = "local vision model" in raw_reason
+    is_invoice = bool(d.get("inv_id"))
+    supplier = _sub(d.get("supplier_token"), names)
+    tax_id = _sub(d.get("supplier_tax_id_token"), names)
+    fields = {"Fournisseur": supplier, "Matricule fiscal": tax_id, "N° de facture": d.get("number"),
+              "Date de facture": d.get("inv_date"), "Total HT": d.get("ht_m"), "TVA": d.get("vat_m"),
+              "Total TTC": d.get("ttc_m")}
+    missing = [f"{k} : absent du document" for k, v in fields.items() if is_invoice and v in (None, "")]
+    if reason:
+        missing.insert(0, reason)
+    rates = sorted({li.get("vat_rate") for li in lines if isinstance(li.get("vat_rate"), int)})
+    # Measured reading confidence: OCR score for a photo, 1.0 for a text PDF or XML (the text itself was read).
+    reading = d.get("ocr_confidence")
+    if reading is None:
+        reading = d.get("inv_confidence")
+    if d["status"] in ("invalid", "unreadable") and not is_invoice:
+        confidence = None
+    elif checks and reading is not None:
+        confidence = round(100 * float(reading) * (len(checks) - len(failed)) / len(checks))
+    else:
+        confidence = None
+    if d["status"] in ("invalid", "unreadable") or any(c.get("rule") in BLOCKING for c in failed):
+        validity = "invalid"
+    elif failed or vision or missing or not checks:
+        validity = "warning"
+    else:
+        validity = "valid"
+    src = SOURCE_FR.get(d.get("source_format") or "unknown", d.get("source_format") or "")
+    facts = [f"Lu depuis : {src}."]
+    if checks:
+        facts.append(f"{len(checks) - len(failed)}/{len(checks)} contrôles réussis.")
+    facts += [f"{CHECK_FR.get(c.get('rule'), c.get('rule'))} : {c.get('detail') or 'non vérifié'}." for c in failed]
+    if vision:
+        facts.append("Montants transcrits par le modèle local de vision : à comparer avec l'image.")
     return {"id": d["id"], "fileName": d["filename"] or "", "fileType": _file_type(d["filename"]), "size": "",
             "date": _iso(d["created_at"]), "client": d["client_name"] or "", "clientId": d["client_id"],
             "fileId": d["file_id"], "status": status.get(d["status"], "pending"),
-            "previewUrl": f"/api/documents/{d['id']}/preview", "statusReason": d.get("status_reason") or "",
-            # Only what the extractor read in the document: a field absent from the PDF stays null (shown as
+            "previewUrl": f"/api/documents/{d['id']}/preview", "statusReason": raw_reason,
+            # Only what the extractor read in the document: a field absent from it stays null/empty (shown as
             # "absent du document"), never a computed or default value.
-            "extracted": {"supplierName": _sub(d.get("supplier_token"), names), "supplierAddress": "",
+            "extracted": {"supplierName": supplier, "supplierAddress": "",
                           "invoiceNumber": d.get("number") or "", "invoiceDate": _iso(d.get("inv_date")) or "",
                           "dueDate": "", "htAmount": _opt_tnd(d.get("ht_m")),
-                          "vatRate": round(100 * vat / ht) if ht and d.get("vat_m") is not None else None,
+                          "vatRate": rates[0] if len(rates) == 1 else None,
                           "vatAmount": _opt_tnd(d.get("vat_m")), "timbreFiscal": _opt_tnd(d.get("timbre_m")),
                           "ttcAmount": _opt_tnd(d.get("ttc_m")),
-                          "currency": "TND", "taxId": _sub(d.get("supplier_tax_id_token"), names),
-                          "lineItems": [{"description": _sub(str(li.get("description") or li.get("label") or ""), names),
-                                         "qty": li.get("qty") or 1,
-                                         "unitPrice": tnd(li.get("unit_m") or li.get("unit_price_m")),
-                                         "total": tnd(li.get("total_m") or li.get("ht_m"))} for li in lines
-                                        if isinstance(li, dict)]},
-            "analysis": {"confidenceScore": 70 if vision and not problems else
-                         95 if d["status"] == "present" and not problems else
-                         60 if d["status"] == "present" else 30,
-                         "validity": "warning" if vision else "valid" if d["status"] == "present" and not problems else
-                         "invalid" if d["status"] in ("invalid", "unreadable") else "warning",
-                         "missingInformation": [reason] if reason else [],
-                         "detectedInconsistencies": problems, "explanation": reason,
+                          "currency": "TND" if d.get("currency_tnd") else "",
+                          "taxId": tax_id,
+                          "lineItems": [{"description": _sub(str(li.get("label") or li.get("description") or ""), names),
+                                         "qty": li.get("qty"),
+                                         "unitPrice": _opt_tnd(li.get("unit_ht_m")),
+                                         "total": _opt_tnd(li["qty"] * li["unit_ht_m"])
+                                         if isinstance(li.get("qty"), int) and isinstance(li.get("unit_ht_m"), int)
+                                         else None} for li in lines]},
+            "analysis": {"confidenceScore": confidence, "validity": validity,
+                         "missingInformation": missing,
+                         "detectedInconsistencies": [f"{CHECK_FR.get(c.get('rule'), c.get('rule'))}"
+                                                     + (f" : {c['detail']}" if c.get("detail") else "")
+                                                     for c in failed],
+                         "checks": [{"rule": c.get("rule"), "label": CHECK_FR.get(c.get("rule"), c.get("rule")),
+                                     "ok": bool(c.get("ok")), "detail": c.get("detail") or ""} for c in checks],
+                         "source": d.get("source_format"), "explanation": " ".join(facts),
                          "agent": "document", "analyzedAt": _iso(d["created_at"])}}
 
 

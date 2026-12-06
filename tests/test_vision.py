@@ -73,7 +73,10 @@ def test_a_vision_read_is_shown_as_to_check():
          "file_id": "f", "status": "present", "ht_m": 300000, "vat_m": 60000, "ttc_m": 360000, "timbre_m": 0,
          "status_reason": "transcribed by the local vision model: check against the image"}
     a = workspace._analyzed(d, {})["analysis"]
-    assert a["confidenceScore"] == 70 and a["validity"] == "warning" and "vérifier les montants" in a["explanation"]
+    # No fixed score any more: without checks run, the confidence is unknown (None), never an invented 70.
+    assert a["confidenceScore"] is None and a["validity"] == "warning"
+    assert "modèle local de vision" in a["explanation"]
+    assert any("vérifier les montants" in m for m in a["missingInformation"])
     assert workspace._reason_fr("OCR confidence 0.24 below 0.8").startswith("Lecture OCR incertaine")
 
 

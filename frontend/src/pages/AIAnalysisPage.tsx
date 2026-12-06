@@ -260,7 +260,7 @@ export const AIAnalysisPage: React.FC = () => {
                 <h2 className="text-sm font-semibold text-[#0F172A]">
                   {t.aiAnalysis.extractedInfo}
                 </h2>
-                <Badge variant="neutral">{selectedFile.extracted.currency}</Badge>
+                {selectedFile.extracted.currency && <Badge variant="neutral">{selectedFile.extracted.currency}</Badge>}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -339,11 +339,11 @@ export const AIAnalysisPage: React.FC = () => {
                   <p className="text-[11px] text-[#64748B]">{t.aiAnalysis.confidenceScore}</p>
                   <div className="mt-1 flex items-center gap-2">
                     <span className="text-xl font-bold text-[#0F172A] tabular-nums">
-                      {selectedFile.analysis.confidenceScore > 0
+                      {selectedFile.analysis.confidenceScore != null
                         ? `${selectedFile.analysis.confidenceScore}%`
                         : '—'}
                     </span>
-                    {selectedFile.analysis.confidenceScore >= 90 && (
+                    {(selectedFile.analysis.confidenceScore ?? 0) >= 90 && (
                       <CheckCircle2 className="h-4 w-4 text-[#16A34A]" />
                     )}
                   </div>
@@ -363,7 +363,7 @@ export const AIAnalysisPage: React.FC = () => {
                     >
                       <ShieldCheck className="h-3.5 w-3.5" />
                       {selectedFile.analysis.validity === 'valid'
-                        ? 'Conforme (Fiscale TN)'
+                        ? 'Tous les contrôles réussis'
                         : selectedFile.analysis.validity === 'warning'
                         ? 'Vérification requise'
                         : 'Non conforme'}
@@ -377,7 +377,9 @@ export const AIAnalysisPage: React.FC = () => {
                   <p className="font-semibold text-[#0F172A] mb-1">
                     {t.aiAnalysis.missingInfo}
                   </p>
-                  {selectedFile.analysis.missingInformation.length === 0 ? (
+                  {selectedFile.analysis.missingInformation.length === 0 && !(selectedFile.analysis.checks?.length) ? (
+                    <p className="text-[#64748B]">Document non vérifié (pas de facture lue).</p>
+                  ) : selectedFile.analysis.missingInformation.length === 0 ? (
                     <p className="text-[#16A34A] flex items-center gap-1.5">
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       Aucune information obligatoire manquante.
@@ -398,7 +400,9 @@ export const AIAnalysisPage: React.FC = () => {
                   <p className="font-semibold text-[#0F172A] mb-1">
                     {t.aiAnalysis.inconsistencies}
                   </p>
-                  {selectedFile.analysis.detectedInconsistencies.length === 0 ? (
+                  {!(selectedFile.analysis.checks?.length) ? (
+                    <p className="text-[#64748B]">Aucun contrôle n’a pu être fait sur ce document.</p>
+                  ) : selectedFile.analysis.detectedInconsistencies.length === 0 ? (
                     <p className="text-[#16A34A] flex items-center gap-1.5">
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       Aucune incohérence mathématique ou fiscale détectée.
@@ -414,6 +418,20 @@ export const AIAnalysisPage: React.FC = () => {
                     </ul>
                   )}
                 </div>
+
+                {(selectedFile.analysis.checks?.length ?? 0) > 0 && (
+                  <div>
+                    <p className="font-semibold text-[#0F172A] mb-1">Contrôles effectués sur ce document</p>
+                    <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                      {selectedFile.analysis.checks!.map((c) => (
+                        <li key={c.rule} className={`flex items-start gap-1.5 ${c.ok ? 'text-[#15803D]' : 'text-[#DC2626]'}`}>
+                          {c.ok ? <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" /> : <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />}
+                          <span>{c.label}{c.detail ? ` — ${c.detail}` : ''}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
                 <div className="rounded-xl bg-[#172554]/[0.03] border border-[#172554]/10 p-3">
                   <p className="font-semibold text-[#172554] mb-1">

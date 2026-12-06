@@ -80,24 +80,26 @@ export interface ExtractedInvoiceData {
   vatAmount: number | null;
   timbreFiscal: number | null;
   ttcAmount: number | null;
-  currency: 'TND';
+  currency: 'TND' | ''; // '' = no currency written in the document
   taxId: string;
   lineItems: {
     description: string;
-    qty: number;
-    unitPrice: number;
-    total: number;
+    qty: number | null;
+    unitPrice: number | null;
+    total: number | null;
   }[];
 }
 
 export interface AIAnalysisResult {
-  confidenceScore: number;
+  confidenceScore: number | null; // measured: reading confidence × share of checks passed; null = nothing checked
   validity: 'valid' | 'warning' | 'invalid';
   missingInformation: string[];
   detectedInconsistencies: string[];
   explanation: string;
   agent: AgentId;
   analyzedAt: string;
+  checks?: { rule: string; label: string; ok: boolean; detail: string }[]; // the real validation checks
+  source?: string | null; // pdf_text | xml | photo
 }
 
 export interface AnalyzedFileItem {
