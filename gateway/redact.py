@@ -97,7 +97,7 @@ def mask_invoice(fields: dict, client_names: list[dict]) -> dict:
         seller_kind = "CLIENT" if seller_is_client else "SUPPLIER"
         buyer_kind = "CLIENT" if buyer_is_client else "SUPPLIER"
         # A fuzzy match on the client stores the client's official name, never the OCR spelling
-        # (otherwise "CafX Ribat" would come back in every letter to the client).
+        # (otherwise "PixX Print" would come back in every letter to the client).
         out["seller_token"] = tok(seller_kind, client["value"] if seller_is_client else fields.get("seller_name"),
                                   client.get("token") if seller_is_client else None)
         out["buyer_token"] = tok(buyer_kind, client["value"] if buyer_is_client else fields.get("buyer_name"),
@@ -139,7 +139,7 @@ def scan_known(scopes: list[str], text_in: str) -> dict:
             bindparam("s", expanding=True)), {"s": scopes}).all()
     for kind, value in rows:
         v = value.lower().strip()
-        # Names are also caught by their first two words ("Dar Yasmine" for the full company name).
+        # Names are also caught by their first two words ("BlueCoast" for the full company name).
         short = " ".join(v.split()[:2]) if kind in ("CLIENT", "SUPPLIER") else ""
         if (len(v) >= 3 and (v in low or (kind == "IBAN" and v in re.sub(r"\s", "", low)))) or \
                 (len(short) >= 8 and re.search(rf"(?<!\w){re.escape(short)}(?!\w)", low)):

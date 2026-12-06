@@ -12,7 +12,7 @@ from app.api.auth import User
 from tests.conftest import requires_db
 
 ACC = User("comptable", "accountant", None, "fr")
-CLIENT = User("dar-yasmine", "client", "c-dar-yasmine", "ar")
+CLIENT = User("bluecoast", "client", "c-bluecoast", "ar")
 
 
 def test_forbidden_requests():
@@ -85,7 +85,7 @@ def test_navigate_and_prepare_are_logged(gw, monkeypatch, settings_patch, tmp_pa
     monkeypatch.setattr(cloud_client, "generate", lambda *a, **kw: (next(answers), {}))
     monkeypatch.setattr(ollama_client, "chat", lambda *a, **kw: pytest.fail("cloud answers"))
     assert copilot.handle("Ouvre les clients", ACC)["navigate"] == "/client-files"
-    out = copilot.handle("Prépare un conseil e-facturation pour Dar Yasmine", ACC)
+    out = copilot.handle("Prépare un conseil e-facturation pour BlueCoast", ACC)
     assert out["action"] == "prepare"
     with db.engine().connect() as conn:
         status = conn.execute(text("SELECT status FROM outbox WHERE file_id = :f"), {"f": out["file_id"]}).scalar()
@@ -149,7 +149,7 @@ def test_client_questions_are_answered_not_refused(gw, monkeypatch, settings_pat
     # The model returns nothing usable: the keyword router answers, with the client's own data only.
     monkeypatch.setattr(cloud_client, "generate", lambda *a, **kw: ('{"action": "none"}', {}))
     monkeypatch.setattr(ollama_client, "chat", lambda *a, **kw: ('{"action": "none"}', {}))
-    fr = User("dar-yasmine", "client", "c-dar-yasmine", "fr")
+    fr = User("bluecoast", "client", "c-bluecoast", "fr")
     for q in ("Quels documents dois-je envoyer ?", "Quelle est ma prochaine échéance fiscale ?", "Où en est mon dossier ?"):
         out = copilot.handle(q, fr, "fr")
         assert out["action"] == "query" and "décision humaine" not in out["answer"], (q, out)

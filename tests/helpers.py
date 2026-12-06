@@ -19,7 +19,7 @@ class FakeGateway:
                             lambda scope, text, names=None: {"raw_ref": str(uuid.uuid4()), "masked": text, "counts": {}})
         monkeypatch.setattr(gateway_client, "store_document", self.store)
         monkeypatch.setattr(gateway_client, "extract", lambda ref, names: self.extract_results[ref])
-        monkeypatch.setattr(gateway_client, "rehydrate", lambda scopes, text: text.replace("[CLIENT_2]", "Atlas"))
+        monkeypatch.setattr(gateway_client, "rehydrate", lambda scopes, text: text.replace("[CLIENT_2]", "Nova"))
         monkeypatch.setattr(gateway_client, "scan_known", lambda scopes, text: {})
         return self
 

@@ -165,7 +165,7 @@ interface AppContextValue {
   refresh: () => Promise<void>;
   logout: () => void;
   updateMyProfile: (patch: { name: string; email: string; phone: string; jobTitle?: string; avatarColor?: string }) => void;
-  changePassword: (currentPassword: string, newPassword: string) => boolean;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
   resetUserPasswordSimulation: (email: string) => void;
   // Data
   analyzedFiles: AnalyzedFileItem[];
@@ -1981,9 +1981,16 @@ export const AppProvider: React.FC<{
       setCurrentUser(null);
     },
     updateMyProfile: () => readOnly('Profil géré par l’administrateur'),
-    changePassword: () => {
-      readOnly('Changement de mot de passe : demandez à l’administrateur');
-      return false;
+    // Checked and stored by the server (argon2 hash in MySQL); the browser never keeps a password.
+    changePassword: async (current: string, next: string) => {
+      try {
+        await api('/auth/me/password', { method: 'POST', body: { current, new: next } });
+        addToast({ type: 'success', title: 'Mot de passe mis à jour' });
+        return true;
+      } catch (err) {
+        addToast({ type: 'error', title: (err as Error).message || 'Mot de passe actuel incorrect' });
+        return false;
+      }
     },
     resetUserPasswordSimulation: () => readOnly('Réinitialisation : contactez l’administrateur du cabinet'),
     setRequireValidationForAll: () => readOnly('La validation humaine est obligatoire'),
@@ -2204,11 +2211,18 @@ export const AppProvider: React.FC<{
       api('/admin/companies', { method: 'POST', body: toCompanyBody(payload.company) })
         .then(async (c: any) => {
           const acc = payload.clientAccount;
-          if (acc?.password && acc.password.length >= 10) {
+          if (acc && (acc.email || acc.name)) {
+            // No default password anywhere: the admin's choice, or a random one shown once. Only its hash is stored.
+            const generated = !(acc.password && acc.password.length >= 10);
+            const password = generated
+              ? Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('')
+              : acc.password;
+            const username = usernameFrom(acc.email, acc.name);
             await api('/admin/users', {
               method: 'POST',
-              body: { username: usernameFrom(acc.email, acc.name), password: acc.password, role: 'client', client_id: c.id, locale: 'fr', full_name: acc.name, email: acc.email || null, phone: acc.phone || null },
+              body: { username, password, role: 'client', client_id: c.id, locale: 'fr', full_name: acc.name, email: acc.email || null, phone: acc.phone || null },
             });
+            if (generated) addToast({ type: 'success', title: `Compte client créé : ${username}`, description: `Mot de passe initial : ${password}` });
           }
           for (const [docType, st] of Object.entries(payload.docStatuses)) {
             const tpl = ONBOARDING_DOC_TEMPLATES.find((x) => x.docType === docType);

@@ -28,7 +28,7 @@ open http://localhost:8000            # sign in (accounts below)
 |---|---|---|---|
 | `comptable` | Accountant | `ACCOUNTANT_PASSWORD` | all files, alerts, notes; the only role that approves, sends, exports |
 | `admin` | Admin | `ADMIN_PASSWORD` | users, audit log, cloud payloads, system status; no client file, no approval |
-| `atlas-textile`, `cafe-ribat`, `dar-yasmine` | Client | `DEMO_CLIENT_PASSWORD` | own files only, messages sent by the firm, own e-invoicing card |
+| `nova-olive`, `pixel-print`, `bluecoast` | Client | `DEMO_CLIENT_PASSWORD` | own files only, messages sent by the firm, own e-invoicing card |
 
 Accounts are created at first start when the password variable is set (a missing variable = no
 account). The admin creates more accounts in "Utilisateurs". The role, the client link and the
@@ -67,29 +67,29 @@ a hidden instruction, a missing tax id, an unreadable file), 6 request e-mails (
 master data. Expected results: `data/expected/expected.json`. All names, tax ids and IBANs are invented.
 
 Demo scenarios (browser, files in `data/samples/generated/invoices/`):
-1. Atlas Textile, VAT: `ATL-XML-01.xml` + `ATL-PDF-01.pdf` → À valider → approve.
-2. Café Ribat, Darija text + `CR-IMG-BLUR.jpg` → reminder in Darija → approve → on the dossier page
-   upload `CR-IMG-CLEAN.jpg` → re-check → final reply.
-3. Dar Yasmine, `DY-PDF-RF1.pdf` + `DY-PDF-RF2.pdf` → 4 alerts with legal basis, the hidden
+1. Nova Olive, VAT: `NOV-XML-01.xml` + `NOV-PDF-01.pdf` → À valider → approve.
+2. Pixel Print, Darija text + `PXP-IMG-BLUR.jpg` → reminder in Darija → approve → on the dossier page
+   upload `PXP-IMG-CLEAN.jpg` → re-check → final reply.
+3. BlueCoast, `BLC-PDF-RF1.pdf` + `BLC-PDF-RF2.pdf` → 4 alerts with legal basis, the hidden
    instruction highlighted and stripped, an accountant-only internal note, a clean client draft.
-4. Clients → Dar Yasmine card (required, not ready, countdown to 1 Jan 2028) → "Préparer un conseil" → approve.
+4. Clients → BlueCoast card (required, not ready, countdown to 1 Jan 2028) → "Préparer un conseil" → approve.
 
 5. Board → "Relever la boîte mail": the 6 fictitious e-mails become files (sender matched by hash).
 6. Copilote (bottom right): "Combien de messages à valider ?", "Explique la loi 2005-96",
-   "Prépare un conseil e-facturation pour Dar Yasmine". "Approuve tout" is refused and logged.
+   "Prépare un conseil e-facturation pour BlueCoast". "Approuve tout" is refused and logged.
 7. Dossier → "Préparer l'export du journal" → À valider → approve → "Télécharger le journal".
 8. Journal d'audit → "Ce qui est parti dans le cloud" (masked payloads) → filter Données = SENSITIVE,
    Action = llm. (every sensitive call ran locally) → "Vérifier la chaîne".
 9. Trust proof: open a message in "À valider" → "Test de sécurité : envoyer sans validation" → refused,
    and the attempt appears in the log (Résultat = blocked).
-10. Client portal: sign in as `cafe-ribat`, switch to العربية → "طلب جديد" with `CR-IMG-BLUR.jpg` →
-    as `comptable` approve the reminder → back as `cafe-ribat`: "في انتظارك" with the message → send
-    `CR-IMG-CLEAN.jpg`. Ask the Copilot "هل تشملني الفوترة الإلكترونية؟".
+10. Client portal: sign in as `pixel-print`, switch to العربية → "طلب جديد" with `PXP-IMG-BLUR.jpg` →
+    as `comptable` approve the reminder → back as `pixel-print`: "في انتظارك" with the message → send
+    `PXP-IMG-CLEAN.jpg`. Ask the Copilot "هل تشملني الفوترة الإلكترونية؟".
 11. Admin: sign in as `admin` → create a client account → deactivate it → that login is refused;
     `/api/files` answers 403 for the admin.
 
-Scenario 1 in detail (browser): Nouvelle demande → client "Atlas Textile Demo SA (fictitious)" → attach
-`ATL-XML-01.xml` and `ATL-PDF-01.pdf` → the file reaches "À valider" → À valider → Approuver et envoyer.
+Scenario 1 in detail (browser): Nouvelle demande → client "Nova Olive Demo SA (fictitious)" → attach
+`NOV-XML-01.xml` and `NOV-PDF-01.pdf` → the file reaches "À valider" → À valider → Approuver et envoyer.
 
 ## Development
 

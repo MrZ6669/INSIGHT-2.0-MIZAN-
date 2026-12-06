@@ -26,9 +26,9 @@ def test_optional_summary_can_be_skipped():
 
 @pytest.mark.skipif(not EMAILS.exists(), reason="run the generator first")
 def test_eml_parsing_hashes_sender_and_keeps_attachments():
-    mail = parse((EMAILS / "01_atlas_tva_fr.eml").read_bytes())
+    mail = parse((EMAILS / "01_nova_tva_fr.eml").read_bytes())
     assert len(mail["sender_sha256"]) == 64 and "@" not in mail["sender_sha256"]
-    assert [n for n, _ in mail["attachments"]] == ["ATL-XML-01.xml", "ATL-PDF-01.pdf"]
+    assert [n for n, _ in mail["attachments"]] == ["NOV-XML-01.xml", "NOV-PDF-01.pdf"]
     assert "TVA" in mail["body"]
 
 
@@ -42,7 +42,7 @@ def test_export_is_balanced_and_needs_approval(monkeypatch, settings_patch, tmp_
     monkeypatch.setattr("app.gateway_client.resolve_tokens", lambda scopes, toks: {})
     gw.by_name.update({"v.xml": clean_invoice("sales", "S-9", "[CLIENT_2]"), "a.pdf": clean_invoice("purchase", "P-9")})
     install_llms(monkeypatch, classification={"type": "vat_monthly", "language": "fr", "urgency": "normal", "needs": []})
-    fid = orchestrator.intake("TVA", client_id="c-atlas-textile", channel="form", sender_ref=None, actor_id="comptable",
+    fid = orchestrator.intake("TVA", client_id="c-nova-olive", channel="form", sender_ref=None, actor_id="comptable",
                               attachments=[("v.xml", b"<x/>"), ("a.pdf", b"%PDF")])
     orchestrator.process(fid, "TVA")
     rows = journal.entries(fid)

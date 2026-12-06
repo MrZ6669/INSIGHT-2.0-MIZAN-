@@ -52,6 +52,6 @@ CREATE TABLE files (
 
 -- Three fictitious demo clients (MASTER_PROMPT section 12). Profiles drive the e-invoicing radar.
 INSERT INTO clients VALUES
- ('c-dar-yasmine', 'Dar Yasmine Services SARL (fictitious)', '[CLIENT_1]', 'services', 'reel', TRUE, FALSE, FALSE, FALSE, FALSE, 'fr'),
- ('c-atlas-textile', 'Atlas Textile Demo SA (fictitious)', '[CLIENT_2]', 'goods', 'reel', TRUE, TRUE, TRUE, TRUE, TRUE, 'fr'),
- ('c-cafe-ribat', 'Café Ribat Demo (fictitious)', '[CLIENT_3]', 'mixed', 'forfait', FALSE, FALSE, NULL, NULL, NULL, 'darija');
+ ('c-bluecoast', 'BlueCoast Logistics SARL (fictitious)', '[CLIENT_1]', 'services', 'reel', TRUE, FALSE, FALSE, FALSE, FALSE, 'fr'),
+ ('c-nova-olive', 'Nova Olive Demo SA (fictitious)', '[CLIENT_2]', 'goods', 'reel', TRUE, TRUE, TRUE, TRUE, TRUE, 'fr'),
+ ('c-pixel-print', 'Pixel Print Demo (fictitious)', '[CLIENT_3]', 'mixed', 'forfait', FALSE, FALSE, NULL, NULL, NULL, 'darija');

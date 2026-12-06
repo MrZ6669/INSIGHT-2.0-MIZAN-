@@ -29,7 +29,7 @@ export const SalesJournalPage: React.FC = () => {
 
   const handleExportCsv = () => {
     exportToCSV(
-      'journal_ventes_comptaflow.csv',
+      'journal_ventes_mizan.csv',
       ['Date', 'Numéro', 'Client', 'MF', 'HT (TND)', 'TVA (TND)', 'Timbre (TND)', 'TTC (TND)'],
       rows.map((r) => [
         r.issueDate,
@@ -46,7 +46,7 @@ export const SalesJournalPage: React.FC = () => {
 
   const handleExportExcel = () => {
     exportToExcelXML(
-      'journal_ventes_comptaflow.xls',
+      'journal_ventes_mizan.xls',
       'Journal Ventes',
       ['Date', 'Numéro', 'Client', 'MF', 'HT', 'TVA', 'Timbre', 'TTC'],
       rows.map((r) => [

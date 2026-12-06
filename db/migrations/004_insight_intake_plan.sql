@@ -16,7 +16,7 @@ ALTER TABLE files ADD COLUMN plan JSON NULL;
 
 -- Fictitious contact addresses of the demo clients (hashes only).
 INSERT INTO client_contacts VALUES
- ('dadbbc273f843724eb8f047fc5585dfd7b2f0196342b06e6b6c26a15fa34a106', 'c-atlas-textile'),
- ('fcd3174818df9d4f05f1e01a102508ff124b9c28574bc78865e8a9a7ec08b265', 'c-atlas-textile'),
- ('7946dbfdd806c316ee4a9edb45b2dc210f29a7355121a8b3153efb4d5eea6307', 'c-cafe-ribat'),
- ('19833647155415c56f6828958e1fbe746fecb86037b94fc2952a9bbe394908ac', 'c-dar-yasmine')
+ ('dde47abe37975cd2527126fca3b10d90cf1ef05ea565fbbebd6d2516de876cc1', 'c-nova-olive'),
+ ('c1d50dd03ed3c05052ae148a93bb98feda9de497afbce679db39deabf0f8b651', 'c-nova-olive'),
+ ('a900049537d55a06a6885a42a78871ece367bde742e9dd20a0fb3e5d69ba11c1', 'c-pixel-print'),
+ ('3175d057de99e158b38fbe72e9b196a1c9691170751b4f2a6b0122cf3b4029fe', 'c-bluecoast')

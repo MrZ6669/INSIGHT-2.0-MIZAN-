@@ -56,7 +56,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({ open, onClose 
           tr('Quels dossiers sont urgents ?', 'Which files are urgent?', 'ما هي الملفات العاجلة؟'),
           tr('Résume les alertes ouvertes', 'Summarise the open alerts', 'لخص التنبيهات المفتوحة'),
           tr('Quelles échéances sont à risque ?', 'Which deadlines are at risk?', 'ما هي المواعيد المعرضة للخطر؟'),
-          tr('Trésorerie prévue de Dar Yasmine', 'Cash flow forecast for Dar Yasmine', 'السيولة المتوقعة لدار ياسمين'),
+          tr('Trésorerie prévue de BlueCoast', 'Cash flow forecast for BlueCoast', 'السيولة المتوقعة لبلوكوست'),
         ];
 
   // Attachments: a client's message + files become a request to the firm; an accountant's become a new

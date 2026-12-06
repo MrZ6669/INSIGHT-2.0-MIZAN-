@@ -527,8 +527,8 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
       settings: 'Mon profil',
     },
     roleAuth: {
-      demoSectionTitle: 'Accès démo par rôle (authentification simulée)',
-      demoDisclaimer: 'Comptes de démonstration frontend uniquement — authentification simulée.',
+      demoSectionTitle: 'Comptes de démonstration par rôle',
+      demoDisclaimer: 'Le raccourci remplit l’identifiant ; le mot de passe est vérifié par le serveur (empreinte en base de données).',
       roleAdmin: 'Admin',
       roleAccountant: 'Comptable',
       roleClient: 'Client',

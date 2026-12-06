@@ -96,7 +96,7 @@ export const AnomalyDetectionPage: React.FC = () => {
 
   const handleGenerateReport = (item: AnomalyItem) => {
     const reportText = [
-      `COMPTAFLOW AI — RAPPORT D'INVESTIGATION FINANCIÈRE`,
+      `MIZAN AI — RAPPORT D'INVESTIGATION FINANCIÈRE`,
       `====================================================`,
       `ID Anomalie       : ${item.id}`,
       `Date détection    : ${item.detectionDate}`,

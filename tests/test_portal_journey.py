@@ -41,7 +41,7 @@ def test_client_journey_from_portal_to_done(sessions, monkeypatch, settings_patc
     gw.by_name["nette.jpg"] = clean_invoice("purchase", "BM-7781")
     install_llms(monkeypatch, classification={"type": "invoice_to_record", "language": "darija",
                                               "urgency": "normal", "needs": []})
-    client = sessions("cafe-ribat", "test-client-password")
+    client = sessions("pixel-print", "test-client-password")
     acc = sessions("comptable", "test-password")
 
     # 1. Receives it: the client sends a Darija request with a blurry photo from the portal.

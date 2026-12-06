@@ -98,7 +98,7 @@ def test_clean_masked_payload_goes_to_cloud(calls, masked_task):
 
 
 def test_known_value_is_blocked(calls, masked_task):
-    router.run("echo_masked", "Merci Dar Yasmine pour votre envoi", known_values=("Dar Yasmine",))
+    router.run("echo_masked", "Merci BlueCoast pour votre envoi", known_values=("BlueCoast",))
     assert calls["cloud"] == 0
 
 

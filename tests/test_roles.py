@@ -7,8 +7,8 @@ from app import db
 from tests.conftest import requires_db
 
 H = {"X-Requested-With": "insight-ui"}
-PW = {"comptable": "test-password", "admin": "test-admin-password", "dar-yasmine": "test-client-password",
-      "atlas-textile": "test-client-password"}
+PW = {"comptable": "test-password", "admin": "test-admin-password", "bluecoast": "test-client-password",
+      "nova-olive": "test-client-password"}
 
 
 @pytest.fixture()
@@ -30,7 +30,7 @@ def login():
 
 @requires_db
 def test_each_role_reaches_only_its_endpoints(login):
-    client, acc, admin = login("dar-yasmine"), login("comptable"), login("admin")
+    client, acc, admin = login("bluecoast"), login("comptable"), login("admin")
     assert client.get("/api/auth/me").json()["role"] == "client"
     for path in ("/api/files", "/api/outbox", "/api/notes", "/api/audit", "/api/admin/users", "/api/clients"):
         assert client.get(path).status_code == 403, path
@@ -61,9 +61,9 @@ def _file_for(client_id: str, state: str) -> str:
 
 @requires_db
 def test_client_sees_only_own_files_and_nothing_internal(login):
-    own = _file_for("c-dar-yasmine", "NEEDS_HUMAN")
-    other = _file_for("c-atlas-textile", "WAITING_VALIDATION")
-    client = login("dar-yasmine")
+    own = _file_for("c-bluecoast", "NEEDS_HUMAN")
+    other = _file_for("c-nova-olive", "WAITING_VALIDATION")
+    client = login("bluecoast")
     ids = {f["id"] for f in client.get("/api/portal/files").json()}
     assert own in ids and other not in ids
     assert client.get(f"/api/portal/files/{other}").status_code == 404  # existence not revealed
@@ -78,7 +78,7 @@ def test_client_sees_only_own_files_and_nothing_internal(login):
 def test_admin_deactivation_blocks_login(login):
     admin = login("admin")
     r = admin.post("/api/admin/users", headers=H, json={"username": "test-client-x", "password": "long-password-1",
-                                                       "role": "client", "client_id": "c-cafe-ribat"})
+                                                       "role": "client", "client_id": "c-pixel-print"})
     assert r.status_code in (201, 422)  # 422 when the test DB already has it
     assert admin.post("/api/admin/users/test-client-x/active", json={"active": False}, headers=H).status_code == 200
     from app.main import app
@@ -98,9 +98,9 @@ def test_portal_request_is_always_for_the_logged_in_client(login, monkeypatch, s
     settings_patch(llm_cache_dir=tmp_path)
     FakeGateway().install(monkeypatch)
     monkeypatch.setattr(orchestrator, "process", lambda fid, t: None)
-    client = login("dar-yasmine")
-    r = client.post("/api/portal/requests", headers=H, data={"text": "Bonjour", "client_id": "c-atlas-textile"})
+    client = login("bluecoast")
+    r = client.post("/api/portal/requests", headers=H, data={"text": "Bonjour", "client_id": "c-nova-olive"})
     assert r.status_code == 201
     with db.engine().connect() as conn:
         owner = conn.execute(text("SELECT client_id FROM files WHERE id = :f"), {"f": r.json()["file_id"]}).scalar()
-    assert owner == "c-dar-yasmine"
+    assert owner == "c-bluecoast"

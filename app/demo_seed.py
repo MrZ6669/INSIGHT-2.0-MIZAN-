@@ -1,11 +1,11 @@
 """Demo data, written into MySQL through the app's own functions: `python -m app.demo_seed`.
 
 Everything here is FICTITIOUS. Three client companies:
-  * Atlas Textile Demo SA      -> the "perfect" file: complete legal dossier, every month filed, declared and paid,
+  * Nova Olive Demo SA      -> the "perfect" file: complete legal dossier, every month filed, declared and paid,
                                   e-invoices (TEIF XML), invoices paid, bank lines reconciled.
-  * Dar Yasmine Services SARL  -> problems: changed bank details, duplicate invoice, hidden instruction in a PDF,
+  * BlueCoast Logistics SARL  -> problems: changed bank details, duplicate invoice, hidden instruction in a PDF,
                                   missing legal documents, overdue customer invoices, late declaration.
-  * Café Ribat Demo            -> problems: blurred photos, missing monthly documents, overdue obligations.
+  * Pixel Print Demo            -> problems: blurred photos, missing monthly documents, overdue obligations.
 
 Step 1 runs the three demo scenarios through the real agent (OCR, extraction, red flags, drafts, approvals).
 Step 2 adds the rest of a firm's life: filed documents per folder and month, monthly workflow, invoicing,
@@ -206,7 +206,7 @@ def _invoicing(cid: str, company: str, customers: list[tuple[str, str]], product
 def _commercial_docs(cid: str, company: str, customers: list[dict], products: list[dict], inv: dict) -> None:
     """Suppliers, quotes, a delivery note and a credit note, so every invoicing page has real rows."""
     now = TODAY.isoformat()
-    for i, (name, cat) in enumerate([("Fournisseur Matières Demo", "Matières premières"),
+    for i, (name, cat) in enumerate([("Fournisseur Emballages Demo", "Emballages"),
                                      ("Transport Sahel Demo", "Logistique")]):
         _record("supplier", {"id": f"sup-{cid}-{i}", "clientId": cid, "name": name,
                              "matriculeFiscal": f"{1700000 + i * 6007}/B/M/000", "address": "Zone industrielle (fictive)",
@@ -268,29 +268,29 @@ def _onboarding(cid: str, statuses: list[str]) -> None:
 
 
 def _profiles() -> None:
-    p = {"c-atlas-textile": {"sector": "Textile", "regime": "reel", "city": "Monastir",
+    p = {"c-nova-olive": {"sector": "Agroalimentaire", "regime": "reel", "city": "Sfax",
                              "contact_person": "Direction financière (fictive)", "vat_registered": 1,
                              "rne_number": "B0000001DEMO"},
-         "c-dar-yasmine": {"sector": "Services", "regime": "reel", "city": "Tunis",
+         "c-bluecoast": {"sector": "Logistique", "regime": "reel", "city": "Tunis",
                            "contact_person": "Gérance (fictive)", "vat_registered": 1, "rne_number": "B0000002DEMO"},
-         "c-cafe-ribat": {"sector": "Restauration", "regime": "forfaitaire", "city": "Sousse",
+         "c-pixel-print": {"sector": "Imprimerie", "regime": "forfaitaire", "city": "Sousse",
                           "contact_person": "Gérant (fictif)", "vat_registered": 0, "rne_number": "A0000003DEMO"}}
     for cid, fields in p.items():
         try:
             platform.update_company(cid, fields, "admin", "seed")
         except Exception as exc:  # noqa: BLE001 - a profile field the schema lacks must not stop the seed
             print(f"profile {cid}: {exc}")
-    with db.engine().begin() as conn:  # e-invoicing readiness: Atlas is on El Fatoora, the others are not
+    with db.engine().begin() as conn:  # e-invoicing readiness: Nova is on El Fatoora, the others are not
         conn.execute(text("UPDATE clients SET el_fatoora_subscribed=1, certificate_ok=1, teif_software=1"
-                          " WHERE id='c-atlas-textile'"))
-        conn.execute(text("UPDATE clients SET el_fatoora_subscribed=0, certificate_ok=0 WHERE id<>'c-atlas-textile'"))
+                          " WHERE id='c-nova-olive'"))
+        conn.execute(text("UPDATE clients SET el_fatoora_subscribed=0, certificate_ok=0 WHERE id<>'c-nova-olive'"))
 
 
 def _reminders() -> None:
-    """Missing documents asked by the accountant: approved (sent) for Ribat, one still pending for Yasmine."""
-    asks = [("c-cafe-ribat", "Relevé bancaire", "Nécessaire pour le rapprochement du mois", 1, True),
-            ("c-cafe-ribat", "Factures d'achat", "Aucune facture d'achat reçue pour le mois", 1, True),
-            ("c-dar-yasmine", "Statuts", "Dossier juridique incomplet", None, False)]
+    """Missing documents asked by the accountant: approved (sent) for Pixel, one still pending for BlueCoast."""
+    asks = [("c-pixel-print", "Relevé bancaire", "Nécessaire pour le rapprochement du mois", 1, True),
+            ("c-pixel-print", "Factures d'achat", "Aucune facture d'achat reçue pour le mois", 1, True),
+            ("c-bluecoast", "Statuts", "Dossier juridique incomplet", None, False)]
     for cid, label, reason, ago, approve in asks:
         folder = "02_comptabilite_mensuelle/releves_bancaires" if label == "Relevé bancaire" else \
             "02_comptabilite_mensuelle/factures_achat" if ago else "01_juridique/statuts"
@@ -310,74 +310,74 @@ def main() -> int:
     with db.engine().connect() as conn:
         sup = [r[0] for r in conn.execute(text("SELECT name_token FROM suppliers ORDER BY name_token"))]
 
-    # Atlas: everything there, 4 months back.
-    _company_docs("c-atlas-textile", "Atlas Textile Demo SA (fictitious)", legal=6,
+    # Nova: everything there, 4 months back.
+    _company_docs("c-nova-olive", "Nova Olive Demo SA (fictitious)", legal=6,
                   months={a: ["factures_vente", "factures_vente", "factures_achat", "releves_bancaires", "retenues",
                               "declaration"] for a in (1, 2, 3, 4)}, suppliers=sup, sales_m=18_400_000,
                   purchase_m=7_900_000, extra=True)
-    # Dar Yasmine: legal 4/6, last month without bank statement.
-    _company_docs("c-dar-yasmine", "Dar Yasmine Services SARL (fictitious)", legal=4,
+    # BlueCoast: legal 4/6, last month without bank statement.
+    _company_docs("c-bluecoast", "BlueCoast Logistics SARL (fictitious)", legal=4,
                   months={1: ["factures_vente", "factures_achat"], 2: ["factures_vente", "factures_achat",
                                                                      "releves_bancaires"],
                           3: ["factures_vente", "factures_achat", "releves_bancaires", "declaration"]},
                   suppliers=sup, sales_m=6_200_000, purchase_m=4_100_000, extra=False)
-    # Café Ribat: legal 2/6, only partial months.
-    _company_docs("c-cafe-ribat", "Café Ribat Demo (fictitious)", legal=2,
+    # Pixel Print: legal 2/6, only partial months.
+    _company_docs("c-pixel-print", "Pixel Print Demo (fictitious)", legal=2,
                   months={2: ["factures_achat"], 3: ["factures_achat", "releves_bancaires"]},
                   suppliers=sup, sales_m=2_100_000, purchase_m=1_300_000, extra=False)
 
     # Monthly workflow (1 pieces awaited ... 7 paid).
-    for cid, stages in {"c-atlas-textile": {4: 7, 3: 7, 2: 7, 1: 5, 0: 2},
-                        "c-dar-yasmine": {3: 7, 2: 4, 1: 3, 0: 1},
-                        "c-cafe-ribat": {3: 4, 2: 2, 1: 1, 0: 1}}.items():
+    for cid, stages in {"c-nova-olive": {4: 7, 3: 7, 2: 7, 1: 5, 0: 2},
+                        "c-bluecoast": {3: 7, 2: 4, 1: 3, 0: 1},
+                        "c-pixel-print": {3: 4, 2: 2, 1: 1, 0: 1}}.items():
         for ago, stage in stages.items():
             dms.set_workflow(cid, _period(ago), stage, ACC)
 
-    _invoicing("c-atlas-textile", "Atlas Textile Demo SA (fictitious)",
+    _invoicing("c-nova-olive", "Nova Olive Demo SA (fictitious)",
                [("Boutique Medina Demo", "Tunis"), ("Export Méditerranée Demo", "Sfax"), ("Hôtel Corniche Demo", "Sousse")],
-               [("Tissu coton (rouleau)", 420_000), ("Linge hôtelier (lot)", 1_150_000), ("Confection sur mesure", 85_000)],
+               [("Huile d'olive extra vierge (bidon 5 L)", 420_000), ("Huile d'olive bio (caisse 12 x 1 L)", 1_150_000), ("Mise en bouteille à façon", 85_000)],
                [{"n": i, "cust": c, "lines": l, "ago_days": a, "due_days": 30, "paid": p} for i, (c, l, a, p) in
-                enumerate([("Boutique Medina Demo", [("Tissu coton (rouleau)", 6)], 95, "full"),
-                           ("Export Méditerranée Demo", [("Linge hôtelier (lot)", 4)], 80, "full"),
-                           ("Hôtel Corniche Demo", [("Linge hôtelier (lot)", 2), ("Confection sur mesure", 10)], 62, "full"),
-                           ("Boutique Medina Demo", [("Tissu coton (rouleau)", 8)], 45, "full"),
-                           ("Export Méditerranée Demo", [("Linge hôtelier (lot)", 5)], 28, "full"),
-                           ("Hôtel Corniche Demo", [("Confection sur mesure", 24)], 12, None),
-                           ("Boutique Medina Demo", [("Tissu coton (rouleau)", 5)], 4, None)], 1)])
-    _invoicing("c-dar-yasmine", "Dar Yasmine Services SARL (fictitious)",
+                enumerate([("Boutique Medina Demo", [("Huile d'olive extra vierge (bidon 5 L)", 6)], 95, "full"),
+                           ("Export Méditerranée Demo", [("Huile d'olive bio (caisse 12 x 1 L)", 4)], 80, "full"),
+                           ("Hôtel Corniche Demo", [("Huile d'olive bio (caisse 12 x 1 L)", 2), ("Mise en bouteille à façon", 10)], 62, "full"),
+                           ("Boutique Medina Demo", [("Huile d'olive extra vierge (bidon 5 L)", 8)], 45, "full"),
+                           ("Export Méditerranée Demo", [("Huile d'olive bio (caisse 12 x 1 L)", 5)], 28, "full"),
+                           ("Hôtel Corniche Demo", [("Mise en bouteille à façon", 24)], 12, None),
+                           ("Boutique Medina Demo", [("Huile d'olive extra vierge (bidon 5 L)", 5)], 4, None)], 1)])
+    _invoicing("c-bluecoast", "BlueCoast Logistics SARL (fictitious)",
                [("Agence Lumière Demo", "Tunis"), ("Clinique Les Pins Demo", "Ariana")],
-               [("Maintenance mensuelle", 950_000), ("Intervention ponctuelle", 260_000)],
+               [("Transport conteneur", 950_000), ("Stockage entrepôt (palette)", 260_000)],
                [{"n": i, "cust": c, "lines": l, "ago_days": a, "due_days": 30, "paid": p} for i, (c, l, a, p) in
-                enumerate([("Agence Lumière Demo", [("Maintenance mensuelle", 1)], 110, "full"),
-                           ("Clinique Les Pins Demo", [("Maintenance mensuelle", 2)], 85, "part"),
-                           ("Agence Lumière Demo", [("Intervention ponctuelle", 6)], 70, None),
-                           ("Clinique Les Pins Demo", [("Maintenance mensuelle", 2)], 52, None),
-                           ("Agence Lumière Demo", [("Maintenance mensuelle", 1)], 20, None)], 1)])
-    _invoicing("c-cafe-ribat", "Café Ribat Demo (fictitious)", [("Traiteur Sahel Demo", "Sousse")],
-               [("Plateau petit-déjeuner", 45_000)],
-               [{"n": 1, "cust": "Traiteur Sahel Demo", "lines": [("Plateau petit-déjeuner", 30)], "ago_days": 40,
+                enumerate([("Agence Lumière Demo", [("Transport conteneur", 1)], 110, "full"),
+                           ("Clinique Les Pins Demo", [("Transport conteneur", 2)], 85, "part"),
+                           ("Agence Lumière Demo", [("Stockage entrepôt (palette)", 6)], 70, None),
+                           ("Clinique Les Pins Demo", [("Transport conteneur", 2)], 52, None),
+                           ("Agence Lumière Demo", [("Transport conteneur", 1)], 20, None)], 1)])
+    _invoicing("c-pixel-print", "Pixel Print Demo (fictitious)", [("Agence Événements Demo", "Sousse")],
+               [("Impression flyers (lot de 500)", 45_000)],
+               [{"n": 1, "cust": "Agence Événements Demo", "lines": [("Impression flyers (lot de 500)", 30)], "ago_days": 40,
                  "due_days": 15, "paid": None}])
 
-    # Bank lines: Atlas reconciles, the others leave lines unexplained.
-    _bank("c-atlas-textile", [(20, "VIR RECU EXPORT MEDITERRANEE", 6990.0), (30, "VIR FOURNISSEUR", -9401.0),
+    # Bank lines: Nova reconciles, the others leave lines unexplained.
+    _bank("c-nova-olive", [(20, "VIR RECU EXPORT MEDITERRANEE", 6990.0), (30, "VIR FOURNISSEUR", -9401.0),
                               (2, "FRAIS TENUE DE COMPTE", -15.0)])
-    _bank("c-dar-yasmine", [(9, "VIR VERS NOUVEAU RIB IMPRIMERIE", -9997.0), (15, "RETRAIT ESPECES", -2500.0),
+    _bank("c-bluecoast", [(9, "VIR VERS NOUVEAU RIB IMPRIMERIE", -9997.0), (15, "RETRAIT ESPECES", -2500.0),
                             (40, "VIR RECU CLINIQUE", 1131.0)])
-    _bank("c-cafe-ribat", [(12, "PAIEMENT TPE", 1240.5), (18, "ACHAT SUPERETTE", -386.2)])
+    _bank("c-pixel-print", [(12, "PAIEMENT TPE", 1240.5), (18, "ACHAT SUPERETTE", -386.2)])
 
-    _tasks("c-atlas-textile", "Atlas Textile Demo SA (fictitious)",
+    _tasks("c-nova-olive", "Nova Olive Demo SA (fictitious)",
            [("declaration_mensuelle", "Déclaration mensuelle TVA", 12, "pret_a_valider", "normal"),
             ("declaration_cnss", "Déclaration CNSS trimestrielle", 25, "en_cours", "normal")])
-    _tasks("c-dar-yasmine", "Dar Yasmine Services SARL (fictitious)",
+    _tasks("c-bluecoast", "BlueCoast Logistics SARL (fictitious)",
            [("declaration_mensuelle", "Déclaration mensuelle TVA", -3, "en_retard", "urgent"),
             ("rs_achats", "Retenues à la source sur achats", 6, "en_attente_documents", "high")])
-    _tasks("c-cafe-ribat", "Café Ribat Demo (fictitious)",
+    _tasks("c-pixel-print", "Pixel Print Demo (fictitious)",
            [("acompte_provisionnel", "Acompte provisionnel", 4, "en_attente_documents", "high"),
             ("declaration_mensuelle", "Déclaration mensuelle", -8, "en_retard", "urgent")])
 
-    _onboarding("c-atlas-textile", ["valide"] * 6)
-    _onboarding("c-dar-yasmine", ["valide", "a_fournir", "valide", "a_verifier", "a_fournir", "valide"])
-    _onboarding("c-cafe-ribat", ["valide", "recu", "a_fournir", "a_fournir", "a_fournir", "a_fournir"])
+    _onboarding("c-nova-olive", ["valide"] * 6)
+    _onboarding("c-bluecoast", ["valide", "a_fournir", "valide", "a_verifier", "a_fournir", "valide"])
+    _onboarding("c-pixel-print", ["valide", "recu", "a_fournir", "a_fournir", "a_fournir", "a_fournir"])
 
     try:
         _reminders()
@@ -385,9 +385,9 @@ def main() -> int:
         print(f"reminders: {exc}")
     try:
         from app.messages import send_firm_message
-        send_firm_message("c-atlas-textile", "Clôture du mois", "Bonjour, votre déclaration du mois est prête. "
+        send_firm_message("c-nova-olive", "Clôture du mois", "Bonjour, votre déclaration du mois est prête. "
                           "Elle sera déposée à l'échéance. Cordialement, le cabinet.", "fr", ACC)
-        send_firm_message("c-dar-yasmine", "Factures clients en retard", "Bonjour, trois factures clients sont "
+        send_firm_message("c-bluecoast", "Factures clients en retard", "Bonjour, trois factures clients sont "
                           "échues. Souhaitez-vous que nous préparions des relances ? Cordialement, le cabinet.", "fr", ACC)
     except Exception as exc:  # noqa: BLE001
         print(f"messages: {exc}")

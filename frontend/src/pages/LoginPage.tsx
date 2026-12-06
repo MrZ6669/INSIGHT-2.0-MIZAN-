@@ -18,7 +18,7 @@ import { useApp } from '../context/AppContext';
 const DEMO_ACCOUNTS = {
   admin: { name: 'admin', email: 'admin', companyName: '' },
   accountant: { name: 'comptable', email: 'comptable', companyName: '' },
-  client: { name: 'dar-yasmine', email: 'dar-yasmine', companyName: 'Dar Yasmine Services SARL (fictitious)' },
+  client: { name: 'bluecoast', email: 'bluecoast', companyName: 'BlueCoast Logistics SARL (fictitious)' },
 } as const;
 import { BrandLogo } from '../components/ui/BrandLogo';
 import { Modal } from '../components/ui/Modal';
@@ -152,11 +152,11 @@ export const LoginPage: React.FC = () => {
               <rect x="24" y="62" width="84" height="5" rx="2.5" fill="#475569" />
               <rect x="24" y="84" width="102" height="16" rx="4" fill="#1E293B" />
               <text x="32" y="95" fill="#E2E8F0" fontSize="9" fontFamily="Inter, sans-serif">
-                TTC: 4 106,500 TND
+                Facture lue · TTC
               </text>
               <rect x="24" y="108" width="54" height="12" rx="6" fill="#16A34A" fillOpacity="0.25" />
               <text x="32" y="117" fill="#4ADE80" fontSize="8" fontFamily="Inter, sans-serif">
-                TVA 19% OK
+                TVA vérifiée
               </text>
 
               {/* Connecting flow lines */}
@@ -206,7 +206,7 @@ export const LoginPage: React.FC = () => {
                 fontSize="8.5"
                 fontFamily="Inter, sans-serif"
               >
-                Confiance 98,4%
+                Contrôle humain
               </text>
 
               <path
@@ -228,17 +228,17 @@ export const LoginPage: React.FC = () => {
                 strokeOpacity="0.55"
               />
               <text x="368" y="47" fill="#94A3B8" fontSize="8" fontFamily="Inter, sans-serif">
-                BANQUE BIAT
+                Relevé bancaire
               </text>
               <rect x="368" y="57" width="70" height="22" rx="5" fill="#16A34A" fillOpacity="0.2" />
               <text x="375" y="71" fill="#4ADE80" fontSize="9" fontWeight="600" fontFamily="Inter, sans-serif">
                 Rapproché
               </text>
               <text x="368" y="96" fill="#E2E8F0" fontSize="8.5" fontFamily="Inter, sans-serif">
-                STEG · 450 TND
+                Ligne ↔ facture
               </text>
               <text x="368" y="110" fill="#94A3B8" fontSize="8" fontFamily="Inter, sans-serif">
-                Validé par Sarah
+                Validé par le comptable
               </text>
             </svg>
           </div>

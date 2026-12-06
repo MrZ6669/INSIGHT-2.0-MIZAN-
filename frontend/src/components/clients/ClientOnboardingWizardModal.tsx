@@ -69,7 +69,7 @@ export const ClientOnboardingWizardModal: React.FC<ClientOnboardingWizardModalPr
   const [clientAccountName, setClientAccountName] = useState('');
   const [clientAccountEmail, setClientAccountEmail] = useState('');
   const [clientAccountPhone, setClientAccountPhone] = useState('+216 98 ');
-  const [clientAccountPassword, setClientAccountPassword] = useState('comptaflow2026');
+  const [clientAccountPassword, setClientAccountPassword] = useState('');
 
   const resolvedAccountantId =
     mode === 'accountant' && fixedAccountantId ? fixedAccountantId : assignedAccountantId;
@@ -121,7 +121,7 @@ export const ClientOnboardingWizardModal: React.FC<ClientOnboardingWizardModalPr
         name: (clientAccountName || contactPerson || name).trim(),
         email: resolvedEmail,
         phone: (clientAccountPhone || phone).trim(),
-        password: clientAccountPassword.trim() || 'comptaflow2026',
+        password: clientAccountPassword.trim(), // empty: the app generates one and shows it once
       },
     });
     resetAndClose();
@@ -453,11 +453,12 @@ export const ClientOnboardingWizardModal: React.FC<ClientOnboardingWizardModalPr
               </div>
               <div>
                 <label className="block font-semibold text-[#0F172A] mb-1 flex items-center gap-1">
-                  <KeyRound className="h-3.5 w-3.5 text-[#3B82F6]" /> Mot de passe initial (démo)
+                  <KeyRound className="h-3.5 w-3.5 text-[#3B82F6]" /> Mot de passe initial (10 caractères min., vide = généré)
                 </label>
                 <input
                   type="text"
                   value={clientAccountPassword}
+                  autoComplete="new-password"
                   onChange={(e) => setClientAccountPassword(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 font-mono text-[#0F172A]"
                 />

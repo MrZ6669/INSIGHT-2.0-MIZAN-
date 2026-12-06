@@ -7,7 +7,7 @@ describe('screen translator', () => {
     expect(translateText('Factures de vente', 'ar')).toBe('فواتير البيع');
     expect(translateText(' 57 % prêt ', 'en')).toBe(' 57% ready ');
     expect(translateText('Où : Mes obligations', 'en')).toBe('Where: My obligations');
-    expect(translateText('Dar Yasmine', 'en')).toBeNull();
+    expect(translateText('BlueCoast', 'en')).toBeNull();
     expect(translateText('Factures de vente', 'fr')).toBeNull();
   });
 

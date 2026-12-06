@@ -39,7 +39,7 @@ def test_contact_person_is_masked_like_the_company():
 @requires_db
 def test_notifications_follow_the_gate(as_role):
     acc = as_role("comptable", "test-password")
-    client = as_role("dar-yasmine", "test-client-password")
+    client = as_role("bluecoast", "test-client-password")
     acc.post("/api/notifications/read", json={}, headers=H)
     client.post("/api/notifications/read", json={}, headers=H)
     r = client.post("/api/portal/requests", headers=H, data={"text": "Bonjour, voici une facture"},
@@ -63,21 +63,21 @@ def test_assignment_routes_notifications(as_role):
     assert admin.post("/api/admin/users", headers=H, json={"username": "comptable2", "password": "another-password-1",
                                                            "role": "accountant", "full_name": "Second Demo"}).status_code == 201
     assert admin.put("/api/admin/accountants/comptable2/clients", headers=H,
-                     json={"client_ids": ["c-cafe-ribat"]}).status_code == 200
+                     json={"client_ids": ["c-pixel-print"]}).status_code == 200
     assert admin.put("/api/admin/accountants/comptable2/clients", headers=H,
                      json={"client_ids": ["nope"]}).status_code == 422
     from app import platform
-    assert platform.accountants_for("c-cafe-ribat") == ["comptable2"]
-    assert "comptable" in platform.accountants_for("c-dar-yasmine")  # unassigned client: every accountant
+    assert platform.accountants_for("c-pixel-print") == ["comptable2"]
+    assert "comptable" in platform.accountants_for("c-bluecoast")  # unassigned client: every accountant
     row = next(a for a in admin.get("/api/admin/accountants").json() if a["username"] == "comptable2")
-    assert row["clients"] == ["c-cafe-ribat"] and row["full_name"] == "Second Demo"
+    assert row["clients"] == ["c-pixel-print"] and row["full_name"] == "Second Demo"
 
 
 @requires_db
 def test_companies_and_profile(as_role):
     admin = as_role("admin", "test-admin-password")
     acc = as_role("comptable", "test-password")
-    client = as_role("dar-yasmine", "test-client-password")
+    client = as_role("bluecoast", "test-client-password")
     r = admin.post("/api/admin/companies", headers=H, json={"display_name": "Nouvelle Demo SARL (fictitious)",
                                                            "regime": "reel", "sector": "services", "tax_id": "bad"})
     assert r.status_code == 201
@@ -96,7 +96,7 @@ def test_companies_and_profile(as_role):
 @requires_db
 def test_settings_are_admin_only_and_human_approval_is_locked(as_role):
     admin = as_role("admin", "test-admin-password")
-    client = as_role("dar-yasmine", "test-client-password")
+    client = as_role("bluecoast", "test-client-password")
     acc = as_role("comptable", "test-password")
     assert admin.put("/api/admin/settings", headers=H, json={"require_human_validation": False}).status_code == 422
     assert admin.put("/api/admin/settings", headers=H, json={"default_language": "de"}).status_code == 422

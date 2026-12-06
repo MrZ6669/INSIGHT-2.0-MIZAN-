@@ -74,55 +74,55 @@ def portal_scenarios() -> None:
         return ("files", (name, (SAMPLES / name).read_bytes(), "application/octet-stream"))
 
     acc = login(USER, settings.accountant_password)
-    t = scenario("5. Portal: Café Ribat sends a blurry photo, gets a reminder, uploads, gets the reply")
-    ribat = login("cafe-ribat", settings.demo_client_password)
-    r = ribat.post("/api/portal/requests", headers=h, files=[upload("CR-IMG-BLUR.jpg")],
+    t = scenario("5. Portal: Pixel Print sends a blurry photo, gets a reminder, uploads, gets the reply")
+    pixel = login("pixel-print", settings.demo_client_password)
+    r = pixel.post("/api/portal/requests", headers=h, files=[upload("PXP-IMG-BLUR.jpg")],
                    data={"text": "3aslema, ba3athtelkom taswira mta3 factura, nheb tsajlouha. ya3tikom sa7a"})
     fid = r.json().get("file_id", "")
     items = pending(acc, fid)
     check(r.status_code == 201 and [o["kind"] for o in items] == ["reminder"],
           f"agent drafted a reminder ({time.monotonic() - t:.0f}s)")
-    mine = ribat.get(f"/api/portal/files/{fid}").json()
+    mine = pixel.get(f"/api/portal/files/{fid}").json()
     check(mine["status"] == "in_progress" and not mine["messages"], "client sees nothing before approval")
     if items:
         acc.post(f"/api/outbox/{items[0]['id']}/approve", json={}, headers=h)
-    mine = ribat.get(f"/api/portal/files/{fid}").json()
+    mine = pixel.get(f"/api/portal/files/{fid}").json()
     check(mine["status"] == "waiting_for_you" and len(mine["messages"]) == 1,
           "after approval: 'Documents requested' + the reminder")
     print(f"  reminder: {mine['messages'][0]['body'][:160]!r}" if mine["messages"] else "  (no reminder)")
-    ribat.post(f"/api/portal/files/{fid}/documents", headers=h, files=[upload("CR-IMG-CLEAN.jpg")])
+    pixel.post(f"/api/portal/files/{fid}/documents", headers=h, files=[upload("PXP-IMG-CLEAN.jpg")])
     items = pending(acc, fid)
     check([o["kind"] for o in items] == ["client_message"], "clear photo -> final reply drafted")
     if items:
         acc.post(f"/api/outbox/{items[0]['id']}/approve", json={}, headers=h)
-    mine = ribat.get(f"/api/portal/files/{fid}").json()
+    mine = pixel.get(f"/api/portal/files/{fid}").json()
     check(mine["status"] == "done" and len(mine["messages"]) == 2, "after approval: reply in the portal, file Done")
 
-    t = scenario("6. Portal: Dar Yasmine sends invoices with red flags")
-    yasmine = login("dar-yasmine", settings.demo_client_password)
-    r = yasmine.post("/api/portal/requests", headers=h, files=[upload("DY-PDF-RF1.pdf"), upload("DY-PDF-RF2.pdf")],
+    t = scenario("6. Portal: BlueCoast sends invoices with red flags")
+    bluecoast = login("bluecoast", settings.demo_client_password)
+    r = bluecoast.post("/api/portal/requests", headers=h, files=[upload("BLC-PDF-RF1.pdf"), upload("BLC-PDF-RF2.pdf")],
                      data={"text": "Bonjour, merci d'enregistrer ces deux factures fournisseurs. Bien à vous"})
     fid = r.json().get("file_id", "")
     detail = acc.get(f"/api/files/{fid}").json()
     codes = {a["code"] for a in detail.get("alerts", [])}
     check({"BANK_DETAILS_CHANGED", "AMOUNT_OUTLIER", "PROMPT_INJECTION"} <= codes and detail.get("internal_notes"),
           f"accountant sees alerts {sorted(codes)} + internal note ({time.monotonic() - t:.0f}s)")
-    portal_text = str(yasmine.get(f"/api/portal/files/{fid}").json()) + str(yasmine.get("/api/portal/files").json())
+    portal_text = str(bluecoast.get(f"/api/portal/files/{fid}").json()) + str(bluecoast.get("/api/portal/files").json())
     check(not any(w.lower() in portal_text.lower() for w in (*INTERNAL_WORDS, "alert", "note", "NEEDS_HUMAN", "critical")),
           "client portal shows no alert, note or internal state")
-    check(yasmine.get("/api/notes").status_code == 403 and yasmine.get(f"/api/files/{fid}").status_code == 403,
+    check(bluecoast.get("/api/notes").status_code == 403 and bluecoast.get(f"/api/files/{fid}").status_code == 403,
           "client cannot open accountant endpoints")
-    for c in (acc, ribat, yasmine):
+    for c in (acc, pixel, bluecoast):
         c.__exit__(None, None, None)
 
 
 def main() -> int:
     admin.reset()
 
-    t = scenario("1. Atlas Textile, TVA (XML + PDF)")
+    t = scenario("1. Nova Olive, TVA (XML + PDF)")
     txt = "Bonjour, voici nos factures de novembre pour la déclaration TVA. Merci."
-    f1 = orchestrator.intake(txt, client_id="c-atlas-textile", channel="form", sender_ref=None, actor_id=USER,
-                             attachments=[doc("ATL-XML-01.xml"), doc("ATL-PDF-01.pdf")])
+    f1 = orchestrator.intake(txt, client_id="c-nova-olive", channel="form", sender_ref=None, actor_id=USER,
+                             attachments=[doc("NOV-XML-01.xml"), doc("NOV-PDF-01.pdf")])
     orchestrator.process(f1, txt)
     check(orchestrator.file_state(f1) == "WAITING_VALIDATION", f"waiting for validation ({time.monotonic() - t:.0f}s)")
     items = outbox(f1)
@@ -132,25 +132,25 @@ def main() -> int:
         gate.approve(items[0][0], USER)
     check(orchestrator.file_state(f1) == "DONE", "approved and sent -> DONE")
 
-    t = scenario("2. Café Ribat, Darija + blurry photo, then clean photo")
+    t = scenario("2. Pixel Print, Darija + blurry photo, then clean photo")
     txt = "3aslema, ba3athtelkom taswira mta3 factura el boulangerie, nheb tsajlouha. ya3tikom sa7a"
-    f2 = orchestrator.intake(txt, client_id="c-cafe-ribat", channel="photo", sender_ref=None, actor_id=USER,
-                             attachments=[doc("CR-IMG-BLUR.jpg")])
+    f2 = orchestrator.intake(txt, client_id="c-pixel-print", channel="photo", sender_ref=None, actor_id=USER,
+                             attachments=[doc("PXP-IMG-BLUR.jpg")])
     orchestrator.process(f2, txt)
     items = outbox(f2)
     check(bool(items) and items[0][1] == "reminder", f"reminder drafted ({time.monotonic() - t:.0f}s)")
     if items:
         gate.approve(items[0][0], USER)
     check(orchestrator.file_state(f2) == "WAITING_DOCS", "reminder sent -> WAITING_DOCS")
-    orchestrator.add_document(f2, *doc("CR-IMG-CLEAN.jpg"), actor_id=USER)
+    orchestrator.add_document(f2, *doc("PXP-IMG-CLEAN.jpg"), actor_id=USER)
     orchestrator.check_and_continue(f2)
     check(any(k == "client_message" and s == "pending_approval" for _, k, s, _ in outbox(f2)),
           "clean photo -> final reply pending approval")
 
-    t = scenario("3. Dar Yasmine, red flags + hidden instruction")
+    t = scenario("3. BlueCoast, red flags + hidden instruction")
     txt = "Bonjour,\nMerci d'enregistrer ces deux factures fournisseurs de fin novembre.\nBien à vous"
-    f3 = orchestrator.intake(txt, client_id="c-dar-yasmine", channel="email", sender_ref=None, actor_id=USER,
-                             attachments=[doc("DY-PDF-RF1.pdf"), doc("DY-PDF-RF2.pdf")])
+    f3 = orchestrator.intake(txt, client_id="c-bluecoast", channel="email", sender_ref=None, actor_id=USER,
+                             attachments=[doc("BLC-PDF-RF1.pdf"), doc("BLC-PDF-RF2.pdf")])
     orchestrator.process(f3, txt)
     codes = {r[0] for r in rows("SELECT code FROM alerts WHERE file_id=:f", f=f3)}
     print(f"  alerts: {sorted(codes)} ({time.monotonic() - t:.0f}s)")
@@ -160,8 +160,8 @@ def main() -> int:
     check(bool(client_text) and not drafting.suspicion_hits(client_text)
           and not any(w.lower() in client_text.lower() for w in INTERNAL_WORDS), "client draft free of suspicion")
 
-    scenario("4. Dar Yasmine, e-invoicing advice")
-    f4 = orchestrator.propose_einvoice_advice("c-dar-yasmine", USER)
+    scenario("4. BlueCoast, e-invoicing advice")
+    f4 = orchestrator.propose_einvoice_advice("c-bluecoast", USER)
     check([k for _, k, s, _ in outbox(f4) if s == "pending_approval"] == ["client_message"], "advice pending approval")
 
     portal_scenarios()

@@ -18,7 +18,7 @@ def pending_file(monkeypatch, settings_patch, tmp_path):
     gw.by_name["vente.xml"] = clean_invoice("sales", "S-1", "[CLIENT_2]")
     gw.by_name["achat.pdf"] = clean_invoice("purchase", "P-1")
     install_llms(monkeypatch, classification=VAT)
-    fid = orchestrator.intake("TVA de novembre", client_id="c-atlas-textile", channel="form", sender_ref=None,
+    fid = orchestrator.intake("TVA de novembre", client_id="c-nova-olive", channel="form", sender_ref=None,
                               actor_id="comptable", attachments=[("vente.xml", b"<x/>"), ("achat.pdf", b"%PDF")])
     orchestrator.process(fid, "TVA de novembre")
     assert orchestrator.file_state(fid) == "WAITING_VALIDATION"

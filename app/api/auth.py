@@ -17,7 +17,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from itsdangerous import BadSignature, URLSafeTimedSerializer
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from app import audit, config, db
@@ -78,7 +78,7 @@ def _ensure(username: str, password: str, role: str, client_id: str | None = Non
 
 def ensure_users() -> None:
     """Demo accounts from .env, created on first start only: comptable, admin, and one login per client
-    (username = client id without "c-", e.g. "dar-yasmine"). A missing password = no account."""
+    (username = client id without "c-", e.g. "bluecoast"). A missing password = no account."""
     s = config.settings
     _ensure("comptable", s.accountant_password, "accountant")
     _ensure("admin", s.admin_password, "admin")
@@ -174,6 +174,31 @@ def logout(response: Response, user: User = Depends(session_user)) -> dict:
 @router.get("/me")
 def me(user: User = Depends(session_user)) -> dict:
     return _profile(user.username)
+
+
+class PasswordIn(BaseModel):
+    current: str = Field(min_length=1, max_length=200)
+    new: str = Field(min_length=10, max_length=200)
+
+
+@router.post("/me/password")
+def change_password(body: PasswordIn, user: User = Depends(session_user)) -> dict:
+    """The user changes their own password: the current one is checked; only the argon2 hash is stored."""
+    with db.engine().connect() as conn:
+        row = conn.execute(text("SELECT password_hash FROM users WHERE username = :u AND active = 1"),
+                           {"u": user.username}).first()
+    try:
+        ok = row is not None and _hasher.verify(row[0], body.current)
+    except VerificationError:
+        ok = False
+    audit.write("auth.password_changed", actor=user.role, actor_id=user.username, step="auth",
+                result="ok" if ok else "blocked", reason=None if ok else "wrong current password")
+    if not ok:
+        raise HTTPException(403, "Mot de passe actuel incorrect")
+    with db.engine().begin() as conn:
+        conn.execute(text("UPDATE users SET password_hash = :h WHERE username = :u"),
+                     {"h": hash_password(body.new), "u": user.username})
+    return {"ok": True}
 
 
 class LocaleIn(BaseModel):

@@ -43,7 +43,7 @@ def test_blurry_photo_leads_to_reminder_not_crash(monkeypatch, settings_patch, t
                               "invoice": None, "text_masked": ""}
     install_llms(monkeypatch, classification={"type": "invoice_to_record", "language": "darija",
                                               "urgency": "normal", "needs": []})
-    fid = orchestrator.intake("3aslema, ba3athtelkom factura", client_id="c-cafe-ribat", channel="photo",
+    fid = orchestrator.intake("3aslema, ba3athtelkom factura", client_id="c-pixel-print", channel="photo",
                               sender_ref=None, actor_id="comptable", attachments=[("flou.jpg", b"\xff\xd8\xff")])
     orchestrator.process(fid, "3aslema, ba3athtelkom factura")
     assert orchestrator.file_state(fid) == "WAITING_VALIDATION"

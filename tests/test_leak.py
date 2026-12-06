@@ -23,7 +23,7 @@ def test_cloud_payloads_contain_no_identifiers(monkeypatch, settings_patch, tmp_
     gw = FakeGateway().install(monkeypatch)
     gw.by_name["achat.pdf"] = clean_invoice()
     sent = install_llms(monkeypatch, classification=VAT)
-    raw = "TVA novembre. IBAN TN59 1000 6035 1835 9847 8831, tel 98 123 456, compta@atlas.example.com"
+    raw = "TVA novembre. IBAN TN59 1000 6035 1835 9847 8831, tel 98 123 456, compta@nova.example.com"
     # The fake gateway does not mask, so the real redaction is applied to the request text here.
     from shared.patterns import find_identifiers
 
@@ -32,7 +32,7 @@ def test_cloud_payloads_contain_no_identifiers(monkeypatch, settings_patch, tmp_
             t = t[:s] + f"[{kind}_1]" + t[e:]
         return {"raw_ref": "r", "masked": t, "counts": {}}
     monkeypatch.setattr("app.gateway_client.redact", mask)
-    fid = orchestrator.intake(raw, client_id="c-atlas-textile", channel="form", sender_ref=None,
+    fid = orchestrator.intake(raw, client_id="c-nova-olive", channel="form", sender_ref=None,
                               actor_id="comptable", attachments=[("achat.pdf", b"%PDF")])
     orchestrator.process(fid, raw)
     assert sent, "the cloud should have been used for drafting"
@@ -49,7 +49,7 @@ def test_suspicion_word_in_draft_is_blocked_then_needs_human(monkeypatch, settin
     gw = FakeGateway().install(monkeypatch)
     gw.by_name["achat.pdf"] = clean_invoice()
     install_llms(monkeypatch, classification=VAT, draft_body="Nous suspectons une fraude sur votre facture.")
-    fid = orchestrator.intake("TVA", client_id="c-atlas-textile", channel="form", sender_ref=None,
+    fid = orchestrator.intake("TVA", client_id="c-nova-olive", channel="form", sender_ref=None,
                               actor_id="comptable", attachments=[("achat.pdf", b"%PDF")])
     orchestrator.process(fid, "TVA")
     assert orchestrator.file_state(fid) == "NEEDS_HUMAN"

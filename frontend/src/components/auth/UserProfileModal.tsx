@@ -42,21 +42,21 @@ const UserProfileModalContent: React.FC<{ onClose: () => void }> = ({ onClose })
     onClose();
   };
 
-  const handleSavePassword = (e: React.FormEvent) => {
+  const handleSavePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentPassword || !newPassword) {
       addToast({ type: 'error', title: 'Veuillez remplir tous les champs mot de passe' });
       return;
     }
-    if (newPassword.length < 6) {
-      addToast({ type: 'error', title: 'Mot de passe trop court (min. 6 caractères)' });
+    if (newPassword.length < 10) {
+      addToast({ type: 'error', title: 'Mot de passe trop court (min. 10 caractères)' });
       return;
     }
     if (newPassword !== confirmPassword) {
       addToast({ type: 'error', title: 'Les nouveaux mots de passe ne correspondent pas' });
       return;
     }
-    const ok = changePassword(currentPassword, newPassword);
+    const ok = await changePassword(currentPassword, newPassword);
     if (ok) {
       setCurrentPassword('');
       setNewPassword('');
@@ -217,7 +217,7 @@ const UserProfileModalContent: React.FC<{ onClose: () => void }> = ({ onClose })
           <div className="flex items-start gap-2 rounded-xl border border-blue-100 bg-blue-50/70 p-2.5 text-[11px] text-[#172554]">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#3B82F6]" />
             <span>
-              Mode démo local : la modification du mot de passe est persistée dans votre navigateur (localStorage) pour vos prochaines connexions.
+              Le serveur vérifie votre mot de passe actuel ; seule une empreinte chiffrée du nouveau est conservée dans la base de données.
             </span>
           </div>
 
@@ -227,7 +227,6 @@ const UserProfileModalContent: React.FC<{ onClose: () => void }> = ({ onClose })
               type="password"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="Défaut démo : comptaflow2026"
               className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-[#0F172A] focus:border-[#3B82F6] focus:outline-none"
             />
           </div>
@@ -238,7 +237,7 @@ const UserProfileModalContent: React.FC<{ onClose: () => void }> = ({ onClose })
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Min. 6 caractères"
+              placeholder="Min. 10 caractères"
               className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-[#0F172A] focus:border-[#3B82F6] focus:outline-none"
             />
           </div>

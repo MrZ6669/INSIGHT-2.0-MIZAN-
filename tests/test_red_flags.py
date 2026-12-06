@@ -39,7 +39,7 @@ def _rf_file(monkeypatch, settings_patch, tmp_path, known_supplier):
     rf2["text_masked"] = "FACTURE\nTotal TTC : 3 452,000\n" + HIDDEN
     gw.by_name.update({"rf1.pdf": rf1, "rf2.pdf": rf2})
     sent = install_llms(monkeypatch, classification=REC)
-    fid = orchestrator.intake("Merci d'enregistrer ces deux factures fournisseurs.", client_id="c-dar-yasmine",
+    fid = orchestrator.intake("Merci d'enregistrer ces deux factures fournisseurs.", client_id="c-bluecoast",
                               channel="form", sender_ref=None, actor_id="comptable",
                               attachments=[("rf1.pdf", b"%PDF-1"), ("rf2.pdf", b"%PDF-2")])
     orchestrator.process(fid, "Merci d'enregistrer ces deux factures fournisseurs.")
@@ -76,7 +76,7 @@ def test_duplicate_invoice_detected(monkeypatch, settings_patch, tmp_path):
     sup = f"[SUPPLIER_D{uuid.uuid4().hex[:6]}]"
     gw.by_name.update({"a.pdf": clean_invoice("purchase", number, sup), "b.pdf": clean_invoice("purchase", number, sup)})
     install_llms(monkeypatch, classification=REC)
-    fid = orchestrator.intake("Deux factures", client_id="c-atlas-textile", channel="form", sender_ref=None,
+    fid = orchestrator.intake("Deux factures", client_id="c-nova-olive", channel="form", sender_ref=None,
                               actor_id="comptable", attachments=[("a.pdf", b"%PDF-a"), ("b.pdf", b"%PDF-b")])
     orchestrator.process(fid, "Deux factures")
     with db.engine().connect() as conn:

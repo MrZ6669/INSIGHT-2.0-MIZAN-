@@ -37,7 +37,7 @@ def login(monkeypatch, settings_patch, tmp_path):
 
 @requires_db
 def test_snapshots_are_scoped_by_role(login):
-    client = login("dar-yasmine", "test-client-password")
+    client = login("bluecoast", "test-client-password")
     acc = login("comptable", "test-password")
     admin = login("admin", "test-admin-password")
     client.post("/api/portal/requests", headers=H, data={"text": "Bonjour, facture jointe"},
@@ -46,7 +46,7 @@ def test_snapshots_are_scoped_by_role(login):
     assert a["role"] == "accountant" and any(v["status"] == "pending" for v in a["validations"])
     assert len(a["monthlyFinancial"]) == 12
     c = client.get("/api/workspace").json()
-    assert {x["id"] for x in c["clientCompanies"]} == {"c-dar-yasmine"}
+    assert {x["id"] for x in c["clientCompanies"]} == {"c-bluecoast"}
     assert all(r["status"] != "waiting_validation" and r["suggestedResponse"] == "" for r in c["clientRequests"])
     assert c["validations"] == [] and c["anomalies"] == [] and c["activityLogs"] == []
     # Neutral progress only: never the "error" verdict or a reason, never an amount.
@@ -58,20 +58,20 @@ def test_snapshots_are_scoped_by_role(login):
 
 @requires_db
 def test_invoicing_records_belong_to_the_client(login):
-    client = login("dar-yasmine", "test-client-password")
+    client = login("bluecoast", "test-client-password")
     acc = login("comptable", "test-password")
     inv = {"id": "inv-ws-test", "status": "sent", "items": [{"qty": 2, "unitPriceHt": 100, "discountPct": 0,
                                                              "tvaRate": 19}], "timbreFiscal": 1, "totalTtc": 1,
-           "clientId": "c-cafe-ribat", "dueDate": "2999-01-01"}
+           "clientId": "c-pixel-print", "dueDate": "2999-01-01"}
     r = client.put("/api/workspace/records/invoice", headers=H, json={"data": inv}).json()
-    assert r["clientId"] == "c-dar-yasmine" and r["totalTtc"] == 239.0 and r["remainingBalance"] == 239.0
+    assert r["clientId"] == "c-bluecoast" and r["totalTtc"] == 239.0 and r["remainingBalance"] == 239.0
     client.put("/api/workspace/records/payment", headers=H, json={"data": {
         "id": "pay-ws-test", "invoiceId": "inv-ws-test", "amountTnd": 239}})
     got = next(i for i in client.get("/api/workspace").json()["salesInvoices"] if i["id"] == "inv-ws-test")
     assert got["status"] == "paid" and got["remainingBalance"] == 0
     assert acc.put("/api/workspace/records/invoice", headers=H, json={"data": {**inv, "totalTtc": 5,
-                   "accountantReviewed": True, "clientId": "c-dar-yasmine"}}).json()["totalTtc"] == 239.0
-    assert acc.put("/api/workspace/records/quote", headers=H, json={"data": {"clientId": "c-dar-yasmine"}}).status_code == 403
+                   "accountantReviewed": True, "clientId": "c-bluecoast"}}).json()["totalTtc"] == 239.0
+    assert acc.put("/api/workspace/records/quote", headers=H, json={"data": {"clientId": "c-bluecoast"}}).status_code == 403
     assert client.put("/api/workspace/records/task", headers=H, json={"data": {}}).status_code == 403
     assert client.delete("/api/workspace/records/invoice/inv-ws-test", headers=H).status_code == 403
 
@@ -79,12 +79,12 @@ def test_invoicing_records_belong_to_the_client(login):
 @requires_db
 def test_firm_message_goes_through_the_gate(login):
     acc = login("comptable", "test-password")
-    client = login("dar-yasmine", "test-client-password")
-    r = acc.post("/api/workspace/messages", headers=H, json={"client_id": "c-dar-yasmine", "body": "Bonjour test"})
+    client = login("bluecoast", "test-client-password")
+    r = acc.post("/api/workspace/messages", headers=H, json={"client_id": "c-bluecoast", "body": "Bonjour test"})
     assert r.status_code == 201
     msgs = client.get("/api/workspace").json()["clientMessages"]
     assert any(m["senderRole"] == "accountant" and m["content"] == "Bonjour test" for m in msgs)
-    assert client.post("/api/workspace/messages", headers=H, json={"client_id": "c-dar-yasmine", "body": "x"}).status_code == 403
+    assert client.post("/api/workspace/messages", headers=H, json={"client_id": "c-bluecoast", "body": "x"}).status_code == 403
 
 
 def test_reconcile_one_invoice_per_line_and_right_direction():
@@ -113,7 +113,7 @@ def test_anomalies_carry_a_rule_based_explanation():
 @requires_db
 def test_reanalysis_is_for_accountants_only(login):
     acc = login("comptable", "test-password")
-    r = acc.post("/api/workspace/analysis/run", json={"client_id": "c-dar-yasmine"}, headers=H)
+    r = acc.post("/api/workspace/analysis/run", json={"client_id": "c-bluecoast"}, headers=H)
     assert r.status_code == 200 and {"files", "documents", "readable"} <= set(r.json())
-    client = login("dar-yasmine", "test-client-password")
+    client = login("bluecoast", "test-client-password")
     assert client.post("/api/workspace/analysis/run", json={}, headers=H).status_code == 403

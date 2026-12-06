@@ -14,12 +14,12 @@ from app.config import settings
 from app.intake.email_in import INBOX, parse
 
 EXPECTED = {  # (type, language) for the generated demo e-mails
-    "01_atlas_tva_fr.eml": ("vat_monthly", "fr"),
-    "02_ribat_darija.eml": ("invoice_to_record", "darija"),
-    "03_yasmine_factures_fr.eml": ("invoice_to_record", "fr"),
-    "04_yasmine_fatoora_ar.eml": ("other", "ar"),
-    "05_atlas_paie_ar.eml": ("payroll_cnss", "ar"),
-    "06_ribat_darija_ar.eml": ("invoice_to_record", "darija"),
+    "01_nova_tva_fr.eml": ("vat_monthly", "fr"),
+    "02_pixel_darija.eml": ("invoice_to_record", "darija"),
+    "03_bluecoast_factures_fr.eml": ("invoice_to_record", "fr"),
+    "04_bluecoast_fatoora_ar.eml": ("other", "ar"),
+    "05_nova_paie_ar.eml": ("payroll_cnss", "ar"),
+    "06_pixel_darija_ar.eml": ("invoice_to_record", "darija"),
 }
 
 

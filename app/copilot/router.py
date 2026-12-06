@@ -226,7 +226,7 @@ def handle(message: str, user: User, lang: str | None = None) -> dict:
     scope = f"copilot-{uuid.uuid4().hex[:24]}"  # vault scope column is 36 chars
     clients = _clients(user)
     known = [{"value": c["display_name"], "token": c["name_token"], "kind": "CLIENT"} for c in clients]
-    # Short names too ("Dar Yasmine", "Atlas Textile"): people type the first two words.
+    # Short names too ("BlueCoast", "Nova Olive"): people type the first two words.
     known += [{"value": short_name(c["display_name"]), "token": c["name_token"], "kind": "CLIENT"} for c in clients]
     try:
         masked = gateway_client.redact(scope, message, known)["masked"]
