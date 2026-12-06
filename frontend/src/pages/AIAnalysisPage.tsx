@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { api, form } from '../api';
+import { DocumentPreview } from '../components/ui/DocumentPreview';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { AgentBadge } from '../components/ui/AgentBadge';
@@ -238,113 +239,16 @@ export const AIAnalysisPage: React.FC = () => {
                 </h2>
                 <p className="text-[11px] text-[#64748B]">{selectedFile.fileName}</p>
               </div>
-              <Badge variant="primary">{selectedFile.fileType} · OCR Actif</Badge>
+              <Badge variant={selectedFile.status === 'attention' ? 'warning' : 'primary'}>
+                {selectedFile.fileType} · {selectedFile.status === 'attention' ? 'À vérifier' : selectedFile.status === 'analyzed' ? 'Lu par l’agent' : 'En cours'}
+              </Badge>
             </div>
 
-            {/* Realistic Tunisian Invoice Visual Paper */}
-            <div className="flex-1 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-6">
-              <div className="mx-auto max-w-lg rounded-lg border border-slate-200 bg-white p-6 shadow-sm text-[12px] text-[#0F172A] space-y-5">
-                <div className="flex items-start justify-between border-b border-slate-200 pb-4">
-                  <div>
-                    <p className="text-sm font-bold text-[#172554]">
-                      {selectedFile.extracted.supplierName}
-                    </p>
-                    <p className="text-[11px] text-[#64748B] mt-0.5">
-                      {selectedFile.extracted.supplierAddress}
-                    </p>
-                    <p className="text-[11px] text-[#64748B] mt-0.5 font-mono">
-                      MF : {selectedFile.extracted.taxId}
-                    </p>
-                  </div>
-                  <div className="text-end">
-                    <span className="inline-block rounded bg-[#172554] px-2 py-0.5 text-[10px] font-bold uppercase text-white">
-                      FACTURE
-                    </span>
-                    <p className="mt-1.5 font-semibold font-mono text-xs">
-                      {selectedFile.extracted.invoiceNumber}
-                    </p>
-                    <p className="text-[11px] text-[#64748B]">
-                      Date : {selectedFile.extracted.invoiceDate}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex justify-between text-[11px] bg-[#F8FAFC] rounded-lg p-2.5 border border-slate-100">
-                  <div>
-                    <span className="text-[#64748B]">Client facturé :</span>{' '}
-                    <span className="font-semibold">{selectedFile.client}</span>
-                  </div>
-                  <div>
-                    <span className="text-[#64748B]">Échéance :</span>{' '}
-                    <span className="font-semibold">{selectedFile.extracted.dueDate}</span>
-                  </div>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-start border-collapse">
-                    <thead>
-                      <tr className="border-b border-slate-200 text-[10px] uppercase text-[#64748B]">
-                        <th className="py-1.5 text-start">Désignation</th>
-                        <th className="py-1.5 text-end">Qté</th>
-                        <th className="py-1.5 text-end">P.U HT</th>
-                        <th className="py-1.5 text-end">Total HT</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {selectedFile.extracted.lineItems.map((line, i) => (
-                        <tr key={i}>
-                          <td className="py-2 font-medium">{line.description}</td>
-                          <td className="py-2 text-end tabular-nums">{line.qty}</td>
-                          <td className="py-2 text-end tabular-nums">
-                            {line.unitPrice.toFixed(3)}
-                          </td>
-                          <td className="py-2 text-end font-semibold tabular-nums">
-                            {line.total.toFixed(3)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="border-t border-slate-200 pt-3 flex justify-end">
-                  <div className="w-60 space-y-1.5 text-[11px]">
-                    <div className="flex justify-between">
-                      <span className="text-[#64748B]">Total HT</span>
-                      <span className="font-medium tabular-nums">
-                        {formatTND(selectedFile.extracted.htAmount, language)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#64748B]">
-                        TVA ({selectedFile.extracted.vatRate}%)
-                      </span>
-                      <span
-                        className={`font-medium tabular-nums ${
-                          selectedFile.analysis.detectedInconsistencies.length > 0
-                            ? 'text-[#DC2626] font-bold underline decoration-wavy'
-                            : ''
-                        }`}
-                      >
-                        {formatTND(selectedFile.extracted.vatAmount, language)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#64748B]">Timbre fiscal</span>
-                      <span className="font-medium tabular-nums">
-                        {formatTND(selectedFile.extracted.timbreFiscal, language)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between border-t border-slate-200 pt-1.5 text-xs font-bold text-[#172554]">
-                      <span>Net à payer (TTC)</span>
-                      <span className="tabular-nums">
-                        {formatTND(selectedFile.extracted.ttcAmount, language)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
+            {/* The original file as stored (image, PDF or XML), even when the agent could not read it */}
+            <DocumentPreview
+              url={(selectedFile as typeof selectedFile & { previewUrl?: string }).previewUrl}
+              fileName={selectedFile.fileName}
+            />
           </Card>
 
           {/* Right: Extracted Financial Fields + AI Analysis Panel */}

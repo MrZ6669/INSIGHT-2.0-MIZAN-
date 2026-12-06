@@ -104,6 +104,23 @@ def extract_document(ref: str, body: ExtractIn) -> dict:
             "text_masked": masked_text[:20_000]}
 
 
+class TranscriptIn(ExtractIn):
+    text: str = Field(default="", max_length=20_000)
+
+
+@app.post("/documents/{ref}/extract_text")
+def extract_transcript(ref: str, body: TranscriptIn) -> dict:
+    """Same output as /extract, from a local-model transcript of the stored image. Tokenized here."""
+    _path(ref)  # the document must exist
+    res = extract_mod.from_transcript(body.text)
+    names = [n.model_dump() for n in body.known_names]
+    masked_text = redact_mod.redact(redact_mod.GLOBAL, res["text"], names)["masked"] if res["text"] else ""
+    invoice = redact_mod.mask_invoice(res["fields"], names) if res["fields"] else None
+    return {"source_format": res["source_format"], "kind": res["kind"], "status": res["status"],
+            "ocr_confidence": res["ocr_confidence"], "reason": res["reason"], "invoice": invoice,
+            "text_masked": masked_text[:20_000]}
+
+
 @app.post("/rehydrate")
 def rehydrate(body: ScopesText) -> dict:
     return {"text": redact_mod.rehydrate(body.scopes, body.text)}

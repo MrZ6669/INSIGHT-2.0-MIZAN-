@@ -73,3 +73,9 @@ class FilePlan(BaseModel):
     """Output of `plan_file` (cloud, masked). Re-validated in code against the tool allow-list."""
     steps: list[str] = Field(min_length=1, max_length=12)
     rationale: str = Field(default="", max_length=300)
+
+
+class ImageTranscript(BaseModel):
+    """Local vision model: a faithful transcription of a document image (task transcribe_image)."""
+    readable: bool
+    text: str = Field(default="", max_length=20_000)

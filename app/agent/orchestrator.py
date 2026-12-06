@@ -229,6 +229,8 @@ def _extract_pending(file_id: str, f: dict, client: dict | None) -> list[dict]:
         except gateway_client.GatewayUnavailable as exc:
             res = {"source_format": "unknown", "kind": "other", "status": "unreadable", "ocr_confidence": None,
                    "reason": f"gateway unavailable ({exc})", "invoice": None, "text_masked": ""}
+        if res["source_format"] == "photo" and res["status"] == "unreadable":
+            res = _read_with_vision(file_id, d["raw_ref"], client, res)
         inv = res["invoice"]
         doc_type = docs_mod.doc_type_for(res["kind"], inv and inv.get("direction"))
         with db.engine().begin() as conn:
@@ -248,6 +250,29 @@ def _extract_pending(file_id: str, f: dict, client: dict | None) -> list[dict]:
         docs = [dict(r) for r in conn.execute(sql("SELECT * FROM documents WHERE file_id = :f"),
                                               {"f": file_id}).mappings()]
     return docs, {d["id"] for d in pending}
+
+
+def _read_with_vision(file_id: str, raw_ref: str, client: dict | None, ocr_res: dict) -> dict:
+    """Second reader for an image the OCR could not read: the LOCAL vision model transcribes it, then the
+    gateway parses and tokenizes the transcript like OCR text. Local only (SENSITIVE); if the model is
+    down or unsure, the document stays unreadable for a human, with the original OCR reason."""
+    import base64
+    try:
+        data, _ = gateway_client.raw(raw_ref)
+        out = router.run("transcribe_image", "Transcris ce document.", file_id=file_id,
+                         images_b64=[base64.b64encode(data).decode()])
+        if not out.readable or not out.text.strip():
+            return ocr_res
+        res = gateway_client.extract_text(raw_ref, out.text, _known_names(client))
+    except (gateway_client.GatewayUnavailable, LocalModelUnavailable, router.InvalidOutput) as exc:
+        audit.write("document.vision", actor="agent", file_id=file_id, step="extract", result="error",
+                    reason=f"{type(exc).__name__}; kept: {ocr_res.get('reason')}")
+        return ocr_res
+    audit.write("document.vision", actor="agent", file_id=file_id, step="extract",
+                result="ok" if res["status"] == "present" else "flagged",
+                input_summary=f"ocr={ocr_res.get('ocr_confidence')} -> vision status={res['status']} kind={res['kind']}",
+                reason=res.get("reason"))
+    return res if res["status"] == "present" else {**ocr_res, "reason": f"{ocr_res.get('reason')}; {res.get('reason')}"}
 
 
 def _detect(file_id: str):  # noqa: ANN202

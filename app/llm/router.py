@@ -25,7 +25,7 @@ from app import audit, config, db, gateway_client
 from app.llm import cache, cloud_client, leak_scanner, ollama_client
 from app.llm.ollama_client import LocalModelUnavailable
 from app.models import (AccountantSummary, Classification, CopilotRoute, DraftReply, Explanation, FilePlan,
-                        InjectionVerdict, NoteDraft)
+                        ImageTranscript, InjectionVerdict, NoteDraft)
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
 SENSITIVE, MASKED, PUBLIC = "SENSITIVE", "MASKED", "PUBLIC"
@@ -46,6 +46,8 @@ TASKS: dict[str, Task] = {t.name: t for t in [
     Task("classify_request", SENSITIVE, "local", Classification),
     Task("detect_injection", SENSITIVE, "local", InjectionVerdict),
     Task("write_internal_note", SENSITIVE, "local", NoteDraft),
+    # A raw document image: real names, tax ids, IBANs. Local only, never cached, fails closed.
+    Task("transcribe_image", SENSITIVE, "local", ImageTranscript, timeout_s=180),
     Task("draft_client_reply", MASKED, "cloud", DraftReply, temperature=0.2),
     Task("summarize_for_accountant", MASKED, "cloud", AccountantSummary),
     Task("copilot_route", MASKED, "cloud", CopilotRoute),

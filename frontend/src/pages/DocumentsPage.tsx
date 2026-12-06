@@ -13,6 +13,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { DocumentPreview } from '../components/ui/DocumentPreview';
 import { useApp } from '../context/AppContext';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -458,6 +459,11 @@ export const DocumentsPage: React.FC = () => {
       >
         {previewDoc && (
           <div className="space-y-4 text-xs">
+            <DocumentPreview
+              url={(previewDoc as typeof previewDoc & { previewUrl?: string }).previewUrl}
+              fileName={previewDoc.fileName}
+              className="h-[420px]"
+            />
             <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <Badge variant="neutral">{previewDoc.fileType} · {previewDoc.fileSize}</Badge>

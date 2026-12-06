@@ -36,6 +36,11 @@ def extract(raw_ref: str, known_names: list[dict]) -> dict:
     return _post(f"/documents/{raw_ref}/extract", json={"known_names": known_names}, timeout=120)
 
 
+def extract_text(raw_ref: str, text: str, known_names: list[dict]) -> dict:
+    """Parse and tokenize a transcript of the stored image (the raw text never stays in the app)."""
+    return _post(f"/documents/{raw_ref}/extract_text", json={"known_names": known_names, "text": text}, timeout=60)
+
+
 def raw(raw_ref: str) -> tuple[bytes, str]:
     try:
         resp = httpx.get(f"{config.settings.gateway_url}/documents/{raw_ref}/raw", timeout=20)

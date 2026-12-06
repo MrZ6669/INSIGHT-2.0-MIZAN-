@@ -497,15 +497,35 @@ def _outbox(client_ids: list[str] | None, statuses: tuple) -> list[dict]:
                  " ORDER BY o.created_at DESC LIMIT 300", params, ("s", "c") if client_ids is not None else ("s",))
 
 
+def _reason_fr(reason: str) -> str:
+    """The extraction reasons come from the gateway in English; the accountant reads French."""
+    m = re.match(r"OCR confidence ([\d.]+) below ([\d.]+)", reason)
+    if m:
+        reason = f"Lecture OCR incertaine (confiance {m[1]} < {m[2]})" + reason[m.end():]
+    for en, fr in (("transcribed by the local vision model: check against the image",
+                    "Lu par le modèle local (vision) : vérifier les montants sur l'image"),
+                   ("total TTC not found (transcribed by the local vision model)",
+                    "total TTC introuvable (lecture par le modèle local)"),
+                   ("image not readable (OCR and local vision model)", "image illisible (OCR et modèle local)"),
+                   ("PDF without text layer", "PDF scanné sans texte"), ("total TTC not found", "total TTC introuvable"),
+                   ("unsupported format", "format non pris en charge"),
+                   ("XML not valid against the TEIF-inspired schema", "XML non conforme au schéma TEIF")):
+        reason = reason.replace(en, fr)
+    return reason
+
+
 def _analyzed(d: dict, names: dict) -> dict:
     checks = json.loads(d["checks"]) if d.get("checks") else {}
     lines = json.loads(d["invoice_lines"]) if d.get("invoice_lines") else []
     problems = [k for k, v in (checks.items() if isinstance(checks, dict) else []) if v is False]
     ht, vat = d.get("ht_m") or 0, d.get("vat_m") or 0
     status = {"present": "analyzed", "pending": "analyzing", "invalid": "attention", "unreadable": "attention"}
+    reason = _reason_fr(d.get("status_reason") or "")
+    vision = "local vision model" in (d.get("status_reason") or "")
     return {"id": d["id"], "fileName": d["filename"] or "", "fileType": _file_type(d["filename"]), "size": "",
             "date": _iso(d["created_at"]), "client": d["client_name"] or "", "clientId": d["client_id"],
             "fileId": d["file_id"], "status": status.get(d["status"], "pending"),
+            "previewUrl": f"/api/documents/{d['id']}/preview", "statusReason": d.get("status_reason") or "",
             "extracted": {"supplierName": _sub(d.get("supplier_token"), names), "supplierAddress": "",
                           "invoiceNumber": d.get("number") or "", "invoiceDate": _iso(d.get("inv_date")) or "",
                           "dueDate": "", "htAmount": tnd(ht), "vatRate": round(100 * vat / ht) if ht else 0,
@@ -516,12 +536,13 @@ def _analyzed(d: dict, names: dict) -> dict:
                                          "unitPrice": tnd(li.get("unit_m") or li.get("unit_price_m")),
                                          "total": tnd(li.get("total_m") or li.get("ht_m"))} for li in lines
                                         if isinstance(li, dict)]},
-            "analysis": {"confidenceScore": 95 if d["status"] == "present" and not problems else
+            "analysis": {"confidenceScore": 70 if vision and not problems else
+                         95 if d["status"] == "present" and not problems else
                          60 if d["status"] == "present" else 30,
-                         "validity": "valid" if d["status"] == "present" and not problems else
+                         "validity": "warning" if vision else "valid" if d["status"] == "present" and not problems else
                          "invalid" if d["status"] in ("invalid", "unreadable") else "warning",
-                         "missingInformation": [d["status_reason"]] if d.get("status_reason") else [],
-                         "detectedInconsistencies": problems, "explanation": d.get("status_reason") or "",
+                         "missingInformation": [reason] if reason else [],
+                         "detectedInconsistencies": problems, "explanation": reason,
                          "agent": "document", "analyzedAt": _iso(d["created_at"])}}
 
 

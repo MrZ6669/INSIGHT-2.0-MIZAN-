@@ -5,19 +5,22 @@ import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-AMOUNT = r"(\d{1,3}(?:[  ]?\d{3})*[.,]\d{3})"
+# 1 234,567 · 1.234,56 · 1234.560 · 360,00 (2 or 3 decimals; thousands by space, nbsp or dot).
+AMOUNT = r"(\d{1,3}(?:[ \u00a0\u202f.]\d{3})+[.,]\d{2,3}|\d+[.,]\d{2,3})(?!\s*%)"
+# Between a label and its value: optional colon/equals, currency words, at most one line break.
+SEP = r"[ \t]*[:=]?[ \t]*(?:\n[ \t]*)?(?:(?:TND|DT|EUR|€)[ \t]*)?"
 FIELDS = {
     "seller_name": r"Fournisseur\s*:\s*(.+)",
     "seller_tax_id": r"MF\s+fournisseur\s*:\s*(.+)",
     "iban": r"IBAN\s*:\s*(TN[\d ]{22,30})",
     "buyer_name": r"Client\s*:\s*(.+)",
     "buyer_tax_id": r"MF\s+client\s*:\s*(.+)",
-    "number": r"Facture\s+N\S*\s*:\s*(\S+)",
-    "date": r"Date\s*:\s*(\d{1,2}/\d{1,2}/\d{4})",
-    "ht_m": r"Total\s+HT\s*:\s*" + AMOUNT,
-    "vat_m": r"^\s*TVA\s*:\s*" + AMOUNT,
-    "timbre_m": r"Timbre\s+fiscal\s*:\s*" + AMOUNT,
-    "ttc_m": r"Total\s+TTC\s*:\s*" + AMOUNT,
+    "number": r"Facture\s+N[°ºo.]*\s*:?\s*([A-Z0-9][\w\-/]*)",
+    "date": r"(?:Date(?:\s+de\s+facture)?|R[ée]alis[ée]e\s+le|[ÉE]mise\s+le)\s*:?\s*(\d{1,2}/\d{1,2}/\d{4})",
+    "ht_m": r"Total\s+HT" + SEP + AMOUNT,
+    "vat_m": r"^[ \t]*(?:Total\s+|Montant\s+)?TVA(?:[ \t]*\(?\d{1,2}(?:[.,]\d+)?[ \t]*%\)?)?" + SEP + AMOUNT,
+    "timbre_m": r"Timbre(?:\s+fiscal)?" + SEP + AMOUNT,
+    "ttc_m": r"(?:Total\s+TTC|Montant\s+TTC|Net\s+[àa]\s+payer)" + SEP + AMOUNT,
 }
 # "label | qty | unit | rate%"; OCR may read the bar as l, I or !.
 LINE = re.compile(r"^(?P<label>[^|\n]+?)\s*[|lI!]\s*(?P<qty>\d+)\s*[|lI!]\s*" + AMOUNT.replace("(", "(?P<unit>", 1)
@@ -28,7 +31,12 @@ def parse_amount_m(s: str | None) -> int | None:
     """'2 900,000' or '2900.000' -> 2900000 millimes. None if not a number."""
     if not s:
         return None
-    s = re.sub(r"[\s ]", "", s).replace(",", ".")
+    s = re.sub(r"[\s\u00a0\u202f]", "", s)
+    if "," in s and "." in s:  # 1.234,56 -> the dot separates thousands
+        s = s.replace(".", "")
+    elif s.count(".") > 1:  # 1.234.567 -> keep only the last dot
+        s = s.replace(".", "", s.count(".") - 1)
+    s = s.replace(",", ".")
     try:
         return int((Decimal(s) * 1000).to_integral_value())
     except InvalidOperation:

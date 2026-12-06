@@ -40,8 +40,13 @@ def _ocr(data: bytes) -> tuple[str, float]:
     img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE)
     if img is None:
         raise ValueError("not an image")
+    # Phone photos and screenshots are often small: Tesseract reads ~30 px letters best, so upscale.
+    longest = max(img.shape)
+    if longest < 2000:
+        f = min(4.0, 2000 / longest)
+        img = cv2.resize(img, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC)
     _, bw = cv2.threshold(img, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    candidates = [bw]
+    candidates = [bw, img]  # binarised, and plain grayscale (better on coloured templates)
     coords = np.column_stack(np.where(bw < 128))
     if len(coords) > 100:
         angle = cv2.minAreaRect(coords.astype(np.float32))[-1]
@@ -65,6 +70,24 @@ def _tesseract(bw) -> tuple[str, float]:  # noqa: ANN001 - numpy array
     confs = [float(c) for c, t in zip(data_["conf"], data_["text"]) if t.strip() and float(c) >= 0]
     text = pytesseract.image_to_string(bw, lang="fra", config="--psm 6")
     return text, (sum(confs) / len(confs) / 100 if confs else 0.0)
+
+
+def from_transcript(text: str) -> dict:
+    """An image the OCR could not read, transcribed by the LOCAL vision model: parsed like OCR text.
+    The figures still go through every validation rule on the app side."""
+    result = {"source_format": "photo", "kind": "other", "status": "unreadable", "ocr_confidence": None,
+              "text": text or "", "fields": None, "reason": None}
+    if not (text or "").strip():
+        result["reason"] = "image not readable (OCR and local vision model)"
+        return result
+    kind = detect_kind(text)
+    fields = parse_text(text) if kind == "invoice" else None
+    result.update(kind=kind, fields=fields)
+    if kind == "invoice" and not (fields or {}).get("ttc_m"):
+        result["reason"] = "total TTC not found (transcribed by the local vision model)"
+    else:
+        result.update(status="present", reason="transcribed by the local vision model: check against the image")
+    return result
 
 
 def extract(data: bytes, filename: str) -> dict:
