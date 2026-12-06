@@ -480,7 +480,7 @@ def _documents(client_ids: list[str] | None, visible_only: bool) -> list[dict]:
         conds.append("d.client_visible = 1")
     where = ("WHERE " + " AND ".join(conds)) if conds else ""
     return _rows("SELECT d.id, d.file_id, d.filename, d.ext, d.kind, d.doc_type, d.source_format, d.status,"
-                 " d.ocr_confidence, i.confidence AS inv_confidence,"
+                 " d.sha256, d.ocr_confidence, i.confidence AS inv_confidence,"
                  " (d.text_masked REGEXP '(^|[^A-Za-z])(TND|DT)([^A-Za-z]|$)') AS currency_tnd,"
                  " d.status_reason, d.folder, d.period, d.client_visible, d.uploaded_by, d.created_at, f.client_id,"
                  " c.display_name AS client_name, i.id AS inv_id, i.direction, i.supplier_token, i.buyer_token,"
@@ -718,6 +718,37 @@ def _request(f: dict, names: dict, docs: list[dict], draft: dict | None, *, clie
     return out
 
 
+def superseded(docs: list[dict]) -> set[str]:
+    """Documents replaced by a newer one; they stay stored and audited, but the Documents screens show only the
+    current version. Replaced = (1) the same content (SHA-256) uploaded again for the same client, (2) the same
+    file name re-uploaded in the same folder for the same client, or (3) an unreadable/invalid document of a
+    request once a readable one arrived later in that same request (e.g. a blurred photo, then a clean one)."""
+    out: set[str] = set()
+    latest: dict[tuple, dict] = {}
+    for d in sorted(docs, key=lambda x: x["created_at"]):  # oldest first: each newer one replaces the previous
+        keys = [("sha", d["client_id"], d.get("sha256"))] if d.get("sha256") else []
+        keys.append(("name", d["client_id"], d.get("folder") or "", (d.get("filename") or "").lower()))
+        for k in keys:
+            if k in latest and latest[k]["id"] != d["id"]:
+                out.add(latest[k]["id"])
+            latest[k] = d
+    readable_after: dict[str, object] = {}
+    for d in docs:
+        if d["status"] == "present":
+            t = readable_after.get(d["file_id"])
+            readable_after[d["file_id"]] = max(t, d["created_at"]) if t else d["created_at"]
+    for d in docs:
+        last_ok = readable_after.get(d["file_id"])
+        if d["status"] in ("unreadable", "invalid") and last_ok and last_ok > d["created_at"]:
+            out.add(d["id"])
+    return out
+
+
+def current_documents(docs: list[dict]) -> list[dict]:
+    gone = superseded(docs)
+    return [d for d in docs if d["id"] not in gone]
+
+
 def _managed_doc(d: dict, names: dict, client_view: bool) -> dict:
     return {"id": d["id"], "fileName": d["filename"] or "", "fileType": _file_type(d["filename"]), "fileSize": "",
             "category": DOC_CATEGORY.get(d.get("doc_type") or "", "supporting_documents"),
@@ -925,7 +956,7 @@ def _kpis(docs: list[dict], validations: list[dict], anomalies: list[dict], txs:
 def accountant(username: str) -> dict:
     companies = _companies()
     files = _files(None)
-    docs = _documents(None, False)
+    docs = current_documents(_documents(None, False))  # replaced versions stay stored, not listed
     alerts = _alerts(None)
     outbox = _outbox(None, ("pending_approval", "approved", "sent", "rejected"))
     file_ids = [f["id"] for f in files]
@@ -951,12 +982,14 @@ def accountant(username: str) -> dict:
         "role": "accountant", "clientCompanies": companies, "accountants": _accountants(),
         "clientRequests": [_request(f, names, docs_by_file[f["id"]], pending_by_file.get(f["id"]), client_view=False)
                            for f in files],
-        "validations": validations, "documents": [_managed_doc(d, names, False) for d in docs],
+        "validations": validations,
+        "documents": [_managed_doc(d, names, False) for d in docs],
         "analyzedFiles": [_analyzed(d, names) for d in docs if d.get("inv_id") or d["status"] != "present"],
         "anomalies": anomalies, "transactions": txs, "activityLogs": _activity(audit_rows, file_client),
         "notifications": _notifications(username), "missingDocRequests": _missing(None, False),
         "clientMessages": _messages(None, names, False),
-        "clientFolders": recs.get("folder", []), "clientFiles": [_client_file(d, False) for d in docs],
+        "clientFolders": recs.get("folder", []),
+        "clientFiles": [_client_file(d, False) for d in docs],
         "accountingPeriods": _periods(None), "accountingTasks": recs.get("task", []),
         "onboardingDocs": recs.get("onboarding_doc", []), "obligations": _obligations(companies),
         "systemSettings": _settings(), "rolePermissions": _permissions(),
@@ -970,7 +1003,7 @@ def accountant(username: str) -> dict:
 def client(username: str, client_id: str) -> dict:
     companies = [c for c in _companies() if c["id"] == client_id]
     files = _files([client_id])
-    docs = _documents([client_id], True)
+    docs = current_documents(_documents([client_id], True))  # replaced versions not listed
     docs_by_file: dict[str, list] = defaultdict(list)
     for d in docs:
         docs_by_file[d["file_id"]].append(d)

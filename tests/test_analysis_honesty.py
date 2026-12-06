@@ -46,3 +46,15 @@ def test_an_unread_document_claims_nothing():
     a = out["analysis"]
     assert a["confidenceScore"] is None and a["validity"] == "invalid" and a["checks"] == []
     assert a["missingInformation"] == ["PDF scanné sans texte"]
+
+
+def test_documents_lists_only_the_current_version():
+    t = datetime(2026, 12, 6, 8, 0)
+    def d(i, minute, **kw):
+        return {"id": i, "file_id": "f1", "client_id": "c", "folder": "achats", "filename": "A.pdf", "sha256": i,
+                "status": "present", "created_at": t.replace(minute=minute), **kw}
+    docs = [d("old", 1), d("new", 5),                                     # same name re-uploaded
+            d("x1", 2, filename="B.pdf", sha256="same"), d("x2", 6, filename="B2.pdf", sha256="same"),  # same content
+            d("blur", 3, filename="p.jpg", status="unreadable"), d("clean", 4, filename="q.jpg"),       # retake
+            d("other", 7, filename="C.pdf", file_id="f2", status="unreadable")]                         # kept
+    assert [x["id"] for x in workspace.current_documents(docs)] == ["new", "x2", "clean", "other"]

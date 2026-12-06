@@ -54,9 +54,9 @@ def _common(d: dict, client_view: bool) -> list:
 
 def rows(role: str, client_id: str | None) -> tuple[list[str], list[list]]:
     if role == "client":
-        docs = workspace._documents([client_id], True)
+        docs = workspace.current_documents(workspace._documents([client_id], True))
         return CLIENT_COLS, [_common(d, True) for d in docs]
-    docs = workspace._documents([client_id] if client_id else None, False)
+    docs = workspace.current_documents(workspace._documents([client_id] if client_id else None, False))
     names = workspace._names(list({d["file_id"] for d in docs}),
                              [d.get("supplier_token") or "" for d in docs]
                              + [d.get("buyer_token") or "" for d in docs]
