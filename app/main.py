@@ -12,7 +12,7 @@ from sqlalchemy import text
 
 from app import audit, config, db, gateway_client, migrate, seed
 from app.api import audit as audit_api
-from app.api import admin_ops, admin_users, alerts, auth, clients, copilot, files, intake, outbox, portal
+from app.api import admin_ops, admin_users, alerts, auth, clients, copilot, dms, files, intake, outbox, portal
 from app.llm import ollama_client
 
 logging.basicConfig(level=logging.INFO)
@@ -46,7 +46,7 @@ async def csrf_header(request: Request, call_next):
 
 
 for r in (auth.router, intake.router, files.router, clients.router, audit_api.router, outbox.router, alerts.router, copilot.router,
-          admin_ops.router, admin_users.router, portal.router):
+          admin_ops.router, admin_users.router, portal.router, dms.router):
     app.include_router(r)
 
 

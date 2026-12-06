@@ -1,9 +1,14 @@
 {
-  "vat_rates_percent": [19, 13, 7, 0],
+  "vat_rates_percent": [
+    19,
+    13,
+    7,
+    0
+  ],
   "timbre_fiscal_m": 1000,
   "timbre_fiscal_m_status": "TODO(confirm) with a mentor: amount of the timbre fiscal on invoices",
   "amount_tolerance_m": 1,
-  "ocr_confidence_min": 0.80,
+  "ocr_confidence_min": 0.8,
   "outlier_factor": 3,
   "currency": "TND",
   "decimals": 3,
@@ -18,5 +23,32 @@
     "sales_revenue": "706",
     "vat_collected": "4367",
     "stamp_collected": "4xx-TODO"
+  },
+  "tax_calendar": {
+    "_status": "TODO(confirm) with a mentor: every due day below is a placeholder to be checked against the Tunisian tax code and CNSS rules before any real use. The UI labels each date 'to be confirmed'.",
+    "obligations": [
+      {
+        "key": "monthly_declaration",
+        "frequency": "monthly",
+        "due_day": 28,
+        "applies_if": "vat_registered",
+        "status": "TODO(confirm)"
+      },
+      {
+        "key": "cnss_quarterly",
+        "frequency": "quarterly",
+        "due_day": 15,
+        "applies_if": "always",
+        "status": "TODO(confirm)"
+      },
+      {
+        "key": "annual_return",
+        "frequency": "yearly",
+        "due_month": 3,
+        "due_day": 25,
+        "applies_if": "always",
+        "status": "TODO(confirm)"
+      }
+    ]
   }
 }

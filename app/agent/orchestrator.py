@@ -79,7 +79,7 @@ def intake(text: str, *, client_id: str | None, channel: str, sender_ref: str | 
 
 
 def add_document(file_id: str, filename: str, data: bytes, *, actor_id: str | None = None,
-                 actor: str = "accountant") -> str:
+                 actor: str = "accountant") -> str:  # folder/period are set by app.dms when filed
     """Hand the raw bytes to the gateway and register the document (status pending)."""
     stored = gateway_client.store_document(file_id, filename, data)
     doc_id = str(uuid.uuid4())

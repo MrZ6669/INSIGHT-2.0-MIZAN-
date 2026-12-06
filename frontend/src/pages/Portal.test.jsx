@@ -50,3 +50,19 @@ test('the copilot sends the UI language and shows client examples', async () => 
   await waitFor(() => expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toEqual(
     { message: 'How are my files going?', lang: 'en' }))
 })
+
+test('a client can attach a file in the copilot: it becomes a portal request', async () => {
+  localStorage.setItem('mizan.lang', 'fr')
+  globalThis.fetch = vi.fn(() => json({ file_id: 'f9', status: 'in_progress' }))
+  wrap(<Copilot role="client" open onClose={() => {}} />)
+  const file = new File(['%PDF'], 'facture.pdf', { type: 'application/pdf' })
+  fireEvent.change(screen.getByLabelText('Joindre un fichier'), { target: { files: [file] } })
+  fireEvent.change(screen.getByLabelText('Message au copilote'), { target: { value: 'Voici ma facture' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
+  await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled())
+  const [url, opts] = globalThis.fetch.mock.calls[0]
+  expect(url).toBe('/api/portal/requests')
+  expect(opts.body.get('text')).toBe('Voici ma facture')
+  expect(opts.body.get('files').name).toBe('facture.pdf')
+  expect(await screen.findByText(/1 fichier/)).toBeInTheDocument()
+})

@@ -88,3 +88,23 @@ export function BrandLogo({ collapsed = false, light = false, size = 'md' }) {
     </div>
   )
 }
+
+export function Modal({ open, onClose, title, children, wide = false }) {
+  if (!open) return null
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 sm:p-8" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}
+        className={`animate-in w-full ${wide ? 'max-w-4xl' : 'max-w-lg'} rounded-2xl border border-slate-200 bg-white shadow-elevated`}>
+        <header className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+          <h2 className="font-semibold text-ink">{title}</h2>
+          <button onClick={onClose} aria-label="×" className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100">✕</button>
+        </header>
+        <div className="p-5">{children}</div>
+      </div>
+    </div>
+  )
+}
+
+export const inputCls = 'mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20'
+export const primaryBtn = 'inline-flex items-center justify-center gap-2 rounded-xl bg-navy px-4 py-2.5 font-semibold text-white shadow-card hover:bg-blue-950 disabled:opacity-40'
+export const secondaryBtn = 'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 font-semibold text-ink shadow-card hover:border-brand/50 disabled:opacity-40'

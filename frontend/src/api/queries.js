@@ -27,7 +27,8 @@ export const useFiles = () =>
 export const useFile = (id) =>
   useQuery({ queryKey: ['files', id], queryFn: () => api(`/files/${id}`), refetchInterval: 5000, enabled: !!id })
 
-export const useClients = () => useQuery({ queryKey: ['clients'], queryFn: () => api('/clients'), refetchInterval: 15000 })
+export const useClients = (enabled = true) =>
+  useQuery({ queryKey: ['clients'], queryFn: () => api('/clients'), refetchInterval: 15000, enabled })
 
 // Multipart: text, client_id, channel, sender_ref and files[] (PDF, XML, JPG, PNG).
 export function useCreateRequest() {
@@ -213,3 +214,45 @@ export const useSetActive = () =>
   useAdminMutation(({ username, active }) => api(`/admin/users/${username}/active`, { method: 'POST', body: { active } }))
 export const useResetPassword = () =>
   useAdminMutation(({ username, password }) => api(`/admin/users/${username}/password`, { method: 'POST', body: { password } }))
+
+// ---- Client folders (DMS), missing documents, monthly workflow, tax calendar ----
+const toForm = (fields, files) => {
+  const fd = new FormData()
+  Object.entries(fields).forEach(([k, v]) => v != null && v !== '' && fd.append(k, String(v)))
+  for (const f of files ?? []) fd.append('files', f)
+  return fd
+}
+
+// Accountant
+export const useClientFolder = (clientId) =>
+  useQuery({ queryKey: ['dms', clientId], queryFn: () => api(`/dms/${clientId}`), enabled: !!clientId, refetchInterval: 5000 })
+export const useTaxCalendar = () => useQuery({ queryKey: ['dms', 'calendar'], queryFn: () => api('/dms/calendar') })
+
+function useDmsMutation(fn) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['dms'] }); qc.invalidateQueries({ queryKey: ['files'] }); qc.invalidateQueries({ queryKey: ['outbox'] }) },
+  })
+}
+export const useFolderUpload = (clientId) =>
+  useDmsMutation(({ files, ...fields }) => api(`/dms/${clientId}/upload`, { method: 'POST', body: toForm(fields, files) }))
+export const useAskMissing = (clientId) =>
+  useDmsMutation((body) => api(`/dms/${clientId}/missing`, { method: 'POST', body }))
+export const useSetWorkflow = (clientId) =>
+  useDmsMutation((body) => api(`/dms/${clientId}/workflow`, { method: 'PUT', body }))
+
+// Client (own company only)
+export const useMyFolder = () => useQuery({ queryKey: ['portal', 'dms'], queryFn: () => api('/portal/dms'), refetchInterval: 5000 })
+export const useMyMessages = () => useQuery({ queryKey: ['portal', 'messages'], queryFn: () => api('/portal/messages'), refetchInterval: 10000 })
+export const useMyMissing = () => useQuery({ queryKey: ['portal', 'missing'], queryFn: () => api('/portal/missing'), refetchInterval: 5000 })
+export const useMyWorkflow = () => useQuery({ queryKey: ['portal', 'workflow'], queryFn: () => api('/portal/workflow') })
+export const useMyCalendar = () => useQuery({ queryKey: ['portal', 'calendar'], queryFn: () => api('/portal/calendar') })
+export function useMyFolderUpload() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ files, ...fields }) => api('/portal/dms/upload', { method: 'POST', body: toForm(fields, files) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['portal'] }),
+  })
+}
+export const myPreviewUrl = (docId) => `/api/portal/documents/${docId}/preview`

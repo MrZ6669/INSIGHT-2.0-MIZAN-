@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import {
-  Activity, Building2, CheckSquare, ChevronLeft, ChevronRight, FilePlus2, FileText, History, LayoutDashboard,
-  LogOut, Menu, NotebookPen, ShieldCheck, Sparkles, Users, X,
+  Activity, Briefcase, Building2, CalendarDays, CheckSquare, ChevronLeft, ChevronRight, FilePlus2, FileQuestion, FileText,
+  FolderOpen, History, LayoutDashboard, LogOut, Menu, MessagesSquare, NotebookPen, Route, ShieldCheck, Sparkles, Users, X,
 } from 'lucide-react'
-import { useHealth, useLogout, useNotes, useOutbox } from '../api/queries.js'
+import { useHealth, useLogout, useMyMissing, useNotes, useOutbox } from '../api/queries.js'
 import { LanguageSwitcher, useI18n } from '../i18n/index.jsx'
 import Copilot from './Copilot.jsx'
 import { BrandLogo } from './ui.jsx'
@@ -12,23 +12,25 @@ import { BrandLogo } from './ui.jsx'
 // Links per role. The server enforces the same split: hiding a link is only for comfort.
 const NAV = {
   accountant: [['/', 'board', LayoutDashboard], ['/validation', 'approvals', CheckSquare, 'outbox'],
-    ['/clients', 'clients', Building2], ['/notes-internes', 'notes', NotebookPen, 'notes'],
+    ['/dossiers-clients', 'clientFolders', Briefcase], ['/calendrier', 'calendar', CalendarDays],
+    ['/clients', 'einvoice', Building2], ['/notes-internes', 'notes', NotebookPen, 'notes'],
     ['/nouvelle-demande', 'newRequest', FilePlus2], ['/journal', 'audit', History]],
-  client: [['/', 'myFiles', FileText], ['/nouvelle-demande', 'newRequest', FilePlus2],
+  client: [['/', 'myFiles', FileText], ['/mes-documents', 'myDocuments', FolderOpen],
+    ['/documents-demandes', 'missingDocs', FileQuestion, 'missing'], ['/messages', 'messages', MessagesSquare],
+    ['/suivi', 'tracking', Route], ['/nouvelle-demande', 'newRequest', FilePlus2],
     ['/facturation-electronique', 'einvoice', ShieldCheck]],
   admin: [['/', 'users', Users], ['/journal', 'audit', History], ['/systeme', 'system', Activity]],
 }
 
+// One hook per counter: a role only ever calls the endpoints it is allowed to.
+const pill = (n, cls) => (n ? <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white ${cls}`}>{n}</span> : null)
+const OutboxCount = () => pill(useOutbox().data?.length, 'bg-violet-600')
+const NotesCount = () => pill(useNotes().data?.length, 'bg-red-600')
+const MissingCount = () => pill(useMyMissing().data?.filter((m) => m.status === 'pending').length, 'bg-amber-500')
+const COUNTERS = { outbox: OutboxCount, notes: NotesCount, missing: MissingCount }
 function Counter({ kind }) {
-  const outbox = useOutbox()
-  const notes = useNotes()
-  const n = kind === 'outbox' ? outbox.data?.length : notes.data?.length
-  if (!n) return null
-  return (
-    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white ${kind === 'notes' ? 'bg-red-600' : 'bg-violet-600'}`}>
-      {n}
-    </span>
-  )
+  const C = COUNTERS[kind]
+  return <C />
 }
 
 function Sidebar({ me, collapsed, setCollapsed, mobile, onClose }) {
