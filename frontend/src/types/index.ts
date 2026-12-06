@@ -291,6 +291,8 @@ export interface ActivityLogEntry {
   timestamp: string;
   result: string;
   approvalStatus: 'approved' | 'pending_approval' | 'rejected' | 'auto_logged' | 'changes_requested';
+  step?: string | null;
+  dataClass?: string | null;
 }
 
 export interface NotificationItem {
@@ -409,6 +411,7 @@ export interface GlobalMonitoringEvent {
   details: string;
   severity: 'info' | 'warning' | 'critical';
   ipAddress?: string;
+  meta?: Record<string, string | null>;
 }
 
 export interface SystemSettingsConfig {

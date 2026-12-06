@@ -18,7 +18,7 @@ from pathlib import Path
 from sqlalchemy import bindparam
 from sqlalchemy import text as sql
 
-from app import audit, db, dms, gateway_client, platform
+from app import audit, db, dms, gateway_client, insights, platform
 from app.agent.states import State
 
 TOKEN_RX = re.compile(r"\[[A-Z]+_\d+\]")
@@ -271,7 +271,11 @@ def _events(rows: list[dict]) -> list[dict]:
                     "userRole": {"agent": "ai_agent", "copilot": "ai_agent", "gateway": "ai_agent",
                                  "system": "ai_agent"}.get(r.get("actor"), r.get("actor") or "ai_agent"),
                     "category": cat(r["action"]), "action": r["action"], "target": r.get("input_ref") or "",
-                    "details": r.get("input_summary") or r.get("reason") or "",
+                    "details": " · ".join(str(x) for x in (r.get("input_summary"), r.get("reason")) if x),
+                    # Admin view: who/what/where, never content (inputs are hashed or summarised in the log).
+                    "meta": {k: (str(r[k]) if r.get(k) is not None else None)
+                             for k in ("actor", "step", "file_id", "model", "data_class", "target", "duration_ms",
+                                       "result", "input_ref", "hash", "prev_hash")},
                     "severity": "critical" if res == "blocked" else "warning" if res in ("flagged", "error") else "info"})
     return out
 
@@ -668,8 +672,9 @@ def _client_file(d: dict, client_view: bool) -> dict:
     year = month = None
     if s["period"]:
         year, month = int(s["period"][:4]), int(s["period"][5:7])
-    return {"id": d["id"], "clientId": d["client_id"], "folderKey": root, "subCategoryLabel": sub or root,
-            "monthlyCategory": sub or None, "year": year, "month": month, "fileName": d["filename"] or "",
+    return {"id": d["id"], "clientId": d["client_id"], "folderKey": root,
+            "subCategoryLabel": dms.sub_label(s["folder"]) or root,
+            "monthlyCategory": (sub or None) if root == "02_comptabilite_mensuelle" else None, "year": year, "month": month, "fileName": d["filename"] or "",
             "fileType": _file_type(d["filename"]), "fileSize": "", "uploadDate": _iso(d["created_at"]),
             "uploadedBy": s["uploaded_by"], "uploadedByRole": "client" if s["uploaded_by"] == "client" else "accountant",
             "status": (CLIENT_DOC_STATUS.get(d["status"], "processing") if client_view
@@ -774,6 +779,43 @@ def _obligations(companies: list[dict]) -> list[dict]:
     return out
 
 
+LEGAL_POINTS = [  # the three Tunisian legal points the agent applies (texts and articles from legal_basis.json)
+    {"key": "loi_2005_96", "title": "Sécurité des relations financières", "codes": ["BANK_DETAILS_CHANGED", "NEW_SUPPLIER"],
+     "where": "Détection des anomalies · Rapprochement bancaire", "route": "/anomalies",
+     "rule": "Un changement de RIB ou un nouveau fournisseur est vérifié avant tout paiement."},
+    {"key": "lf2026_art53", "title": "Facturation électronique obligatoire (El Fatoora)",
+     "codes": ["EINVOICE_EXPECTED", "EINVOICE_UNSURE"], "where": "Dossiers clients · Conseil e-facturation",
+     "route": "/client-files", "rule": "Les factures concernées doivent être émises en format électronique (TEIF)."},
+    {"key": "aml_2015_26", "title": "Lutte contre le blanchiment (vigilance, pas d'alerte au client)",
+     "codes": ["AMOUNT_OUTLIER"], "where": "Notes internes · Centre de validation", "route": "/anomalies",
+     "rule": "Une opération inhabituelle est examinée en interne ; rien n'en est dit au client."},
+]
+
+
+def _legal_points(client_ids: list[str] | None, *, client_view: bool) -> list[dict]:
+    where = "WHERE f.client_id IN :c" if client_ids is not None else ""
+    rows = _rows("SELECT a.code, a.status, f.client_id FROM alerts a JOIN files f ON f.id = a.file_id " + where,
+                 {"c": client_ids or ["-"]} if client_ids is not None else {}, ("c",) if client_ids is not None else ())
+    ready = _rows("SELECT id, display_name, el_fatoora_subscribed FROM clients")
+    out = []
+    for p in LEGAL_POINTS:
+        if client_view and p["key"] != "lf2026_art53":
+            continue  # internal-control and AML points never reach a client
+        lb = LEGAL_BASIS.get(p["key"], {})
+        hits = [r for r in rows if r["code"] in p["codes"]]
+        item = {**p, "text": lb.get("text_title", ""), "article": lb.get("article", "TODO(confirm)"),
+                "explanation": lb.get("plain_explanation_fr", ""), "status": lb.get("status_note", ""),
+                "alertsOpen": sum(r["status"] == "open" for r in hits), "alertsTotal": len(hits)}
+        if p["key"] == "lf2026_art53":
+            scope = [r for r in ready if client_ids is None or r["id"] in client_ids]
+            item["clientsReady"] = sum(bool(r["el_fatoora_subscribed"]) for r in scope)
+            item["clientsTotal"] = len(scope)
+        if client_view:
+            item.update(route="/client/obligations", where="Mes obligations", alertsOpen=0, alertsTotal=0)
+        out.append(item)
+    return out
+
+
 # ------------------------------------------------------------------ the snapshot
 INVOICING = {"customer", "supplier", "product", "invoice", "quote", "delivery_note", "credit_note", "payment",
              "invoicing_settings"}
@@ -817,7 +859,7 @@ def accountant(username: str) -> dict:
     anomalies = [_anomaly(a, names) for a in alerts]
     recs = records(set(RECORD_KINDS), None)
     file_client = {f["id"]: f["client_name"] or "" for f in files}
-    audit_rows = _audit_rows(300)
+    audit_rows = _audit_rows(1500)
     txs = reconcile(recs.get("bank_tx", []), docs, names, {c["id"]: c["name"] for c in companies})
     return {
         "role": "accountant", "clientCompanies": companies, "accountants": _accountants(),
@@ -833,6 +875,9 @@ def accountant(username: str) -> dict:
         "onboardingDocs": recs.get("onboarding_doc", []), "obligations": _obligations(companies),
         "systemSettings": _settings(), "rolePermissions": _permissions(),
         "monthlyFinancial": _series_financial(None), "kpis": _kpis(docs, validations, anomalies, txs),
+        "deadlineRadar": insights.deadline_radar([c["id"] for c in companies]),
+        "cashflow": {c["id"]: insights.cashflow(c["id"], recs.get("invoice", [])) for c in companies},
+        "legalPoints": _legal_points(None, client_view=False),
         **_invoicing(recs)}
 
 
@@ -843,7 +888,7 @@ def client(username: str, client_id: str) -> dict:
     docs_by_file: dict[str, list] = defaultdict(list)
     for d in docs:
         docs_by_file[d["file_id"]].append(d)
-    recs = records(INVOICING | {"folder"}, [client_id])
+    recs = records(INVOICING | {"folder", "onboarding_doc"}, [client_id])
     return {
         "role": "client", "clientCompanies": companies, "accountants": [],
         "clientRequests": [_request(f, {}, docs_by_file[f["id"]], None, client_view=True) for f in files
@@ -857,14 +902,22 @@ def client(username: str, client_id: str) -> dict:
                                                          "defaultLanguage", "defaultCurrency")},
         "monthlyFinancial": _series_financial([client_id]),
         "validations": [], "anomalies": [], "analyzedFiles": [], "transactions": [], "activityLogs": [],
-        "accountingTasks": [], "onboardingDocs": [], "rolePermissions": _permissions(),
+        "accountingTasks": [], "rolePermissions": _permissions(),
+        # The client's own legal-document checklist (status only; no internal note).
+        "onboardingDocs": [{k: d.get(k) for k in ("id", "clientId", "docType", "label", "status", "fileName",
+                                                   "uploadedAt")} for d in recs.get("onboarding_doc", [])],
         "kpis": {"documentsAnalyzed": len(docs), "transactionsReconciled": 0, "anomaliesDetected": 0,
                  "pendingValidations": 0},
+        # The client's own deadlines and cash flow; the radar's reasons never mention internal alerts.
+        "deadlineRadar": [{**r, "reason": r["reason"].split(" · ")[0] if r["missing"] else "",
+                           "readiness": r["readiness"]} for r in insights.deadline_radar([client_id])],
+        "cashflow": {client_id: insights.cashflow(client_id, recs.get("invoice", []))},
+        "legalPoints": _legal_points([client_id], client_view=True),
         **_invoicing(recs)}
 
 
 def admin(username: str) -> dict:
-    audit_rows = _audit_rows(400)
+    audit_rows = _audit_rows(3000)
     counts = _rows("SELECT (SELECT COUNT(*) FROM documents) AS docs, (SELECT COUNT(*) FROM files) AS files,"
                    " (SELECT COUNT(*) FROM outbox WHERE status='pending_approval') AS pending,"
                    " (SELECT COUNT(*) FROM alerts WHERE status='open') AS alerts")[0]

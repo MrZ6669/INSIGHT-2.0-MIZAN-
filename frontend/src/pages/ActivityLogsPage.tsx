@@ -149,6 +149,11 @@ export const ActivityLogsPage: React.FC = () => {
                   <td className="px-4 py-3 min-w-[220px]">
                     <p className="font-semibold text-[#0F172A]">{entry.action}</p>
                     <p className="text-[11px] text-[#64748B]">{entry.client}</p>
+                    {(entry.step || entry.dataClass) && (
+                      <p className="mt-0.5 font-mono text-[10px] text-[#94A3B8]">
+                        {[entry.step && `étape ${entry.step}`, entry.dataClass && `données ${entry.dataClass}`].filter(Boolean).join(' · ')}
+                      </p>
+                    )}
                   </td>
                   <td className="px-4 py-3 font-mono text-[11px] text-[#172554] whitespace-nowrap">
                     {entry.relatedDocument}

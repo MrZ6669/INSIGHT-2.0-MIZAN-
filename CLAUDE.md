@@ -41,4 +41,5 @@ send → audit log. Submission Sunday 6 Dec 2026, 10:00. Feature freeze 06:00.
 - MySQL shell (dev): `docker compose exec mysql mysql -u app_user -p insight`
 - Reset demo data: `python scripts/reset_db.py && python data/generator/generate.py`
 - Replay demo: `python scripts/replay_demo.py`
+- Full demo data (replay + 3 fictitious companies, months of files, invoicing, tasks): `docker compose exec app python -m app.demo_seed`
 - Benchmark local model: `python scripts/bench_local.py`

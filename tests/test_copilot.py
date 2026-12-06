@@ -84,7 +84,7 @@ def test_navigate_and_prepare_are_logged(gw, monkeypatch, settings_patch, tmp_pa
                     '{"subject": "Facturation électronique", "body": "Bonjour [CLIENT_1], voici nos conseils."}'])
     monkeypatch.setattr(cloud_client, "generate", lambda *a, **kw: (next(answers), {}))
     monkeypatch.setattr(ollama_client, "chat", lambda *a, **kw: pytest.fail("cloud answers"))
-    assert copilot.handle("Ouvre les clients", ACC)["navigate"] == "/clients"
+    assert copilot.handle("Ouvre les clients", ACC)["navigate"] == "/client-files"
     out = copilot.handle("Prépare un conseil e-facturation pour Dar Yasmine", ACC)
     assert out["action"] == "prepare"
     with db.engine().connect() as conn:
@@ -110,7 +110,7 @@ def test_client_corpus_has_no_aml_or_security_entries():
 
 
 def test_keyword_fallback_per_role():
-    assert keyword_route("Ouvre les clients", "client").action == "explain"  # not a client screen
+    assert keyword_route("Ouvre les utilisateurs", "client").action == "explain"  # not a client screen
     assert keyword_route("افتح طلب جديد", "client").target == "new_request"
     assert keyword_route("How many files are waiting?", "client").target == "waiting_for_me"
     assert keyword_route("Open users", "admin").target == "users"
@@ -154,3 +154,20 @@ def test_client_questions_are_answered_not_refused(gw, monkeypatch, settings_pat
         out = copilot.handle(q, fr, "fr")
         assert out["action"] == "query" and "décision humaine" not in out["answer"], (q, out)
     assert "Prochaine échéance" in copilot.handle("Quelle est ma prochaine échéance ?", fr, "fr")["answer"]
+
+
+def test_copilot_routes_cover_each_dashboard_but_never_settings():
+    from app.copilot.router import ALLOWED
+    for role, a in ALLOWED.items():
+        assert not any("settings" in r or "parametre" in r for r in a["navigate"].values()), role
+    assert keyword_route("Ouvre le rapprochement bancaire").target == "reconciliation"
+    assert keyword_route("Affiche les messages", "client").target == "messages"
+    assert keyword_route("Quelle est ma trésorerie prévue ?", "client").target == "cashflow"
+    assert keyword_route("Quelles échéances sont à risque ?").target == "deadlines"
+
+
+@requires_db
+def test_copilot_refuses_to_open_settings(gw, monkeypatch):
+    monkeypatch.setattr(cloud_client, "generate", lambda *a, **kw: pytest.fail("no model for settings"))
+    out = copilot.handle("Ouvre les paramètres", ACC, "fr")
+    assert out["action"] == "none" and "paramètres" in out["answer"] and "navigate" not in out

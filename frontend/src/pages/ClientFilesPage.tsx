@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
@@ -244,6 +244,19 @@ export const ClientFilesPage: React.FC = () => {
     () => clientFolders.filter((f) => f.clientId === selectedClientId),
     [clientFolders, selectedClientId]
   );
+
+  // Open the monthly folders on the most recent period that actually has documents for this client.
+  useEffect(() => {
+    if (!selectedClientId) return;
+    const periods = clientFiles
+      .filter((f) => f.clientId === selectedClientId && f.year && f.month)
+      .map((f) => (f.year as number) * 100 + (f.month as number));
+    if (periods.length === 0) return;
+    const latest = Math.max(...periods);
+    setSelectedYear(Math.floor(latest / 100));
+    setSelectedMonth(latest % 100);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedClientId]);
 
   const activeFiles = useMemo(() => {
     if (!selectedClientId) return [];

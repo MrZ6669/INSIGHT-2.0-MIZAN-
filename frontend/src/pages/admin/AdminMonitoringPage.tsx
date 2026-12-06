@@ -26,6 +26,7 @@ const CATEGORY_LABELS: Record<MonitoringEventCategory, string> = {
 export const AdminMonitoringPage: React.FC = () => {
   const { t, globalEvents, addToast } = useApp();
 
+  const [shown, setShown] = useState(300);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | UserRole | 'ai_agent'>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | MonitoringEventCategory>('all');
@@ -199,7 +200,7 @@ export const AdminMonitoringPage: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                filtered.map((ev) => (
+                filtered.slice(0, shown).map((ev) => (
                   <tr key={ev.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="px-4 py-3 whitespace-nowrap text-[#64748B] tabular-nums">
                       {ev.timestamp}
@@ -218,6 +219,23 @@ export const AdminMonitoringPage: React.FC = () => {
                       <p className="font-semibold text-[#0F172A]">{ev.action}</p>
                       <p className="text-[11px] text-[#3B82F6] font-mono">{ev.target}</p>
                       <p className="text-[11px] text-[#64748B] mt-0.5">{ev.details}</p>
+                      {ev.meta && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {(['step', 'model', 'data_class', 'duration_ms', 'result', 'file_id', 'input_ref'] as const)
+                            .filter((k) => ev.meta?.[k])
+                            .map((k) => (
+                              <span key={k} className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-[#475569]">
+                                {k === 'duration_ms' ? `${ev.meta?.[k]} ms` : `${k}=${String(ev.meta?.[k]).slice(0, 24)}`}
+                              </span>
+                            ))}
+                          {ev.meta.hash && (
+                            <span className="rounded bg-[#EEF2FF] px-1.5 py-0.5 font-mono text-[10px] text-[#3730A3]"
+                              title={`hash ${ev.meta.hash}\nprev ${ev.meta.prev_hash ?? ''}`}>
+                              chaîne #{ev.meta.hash.slice(0, 8)}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">{renderSeverity(ev.severity)}</td>
                   </tr>
@@ -226,6 +244,12 @@ export const AdminMonitoringPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+        {filtered.length > shown && (
+          <div className="border-t border-slate-100 px-4 py-3 text-center text-xs text-[#64748B]">
+            {shown} / {filtered.length} événements ·{' '}
+            <button onClick={() => setShown((n) => n + 300)} className="font-semibold text-[#2563EB] hover:underline">Afficher plus</button>
+          </div>
+        )}
       </Card>
     </div>
   );

@@ -136,6 +136,10 @@ function readPersistedState(): PersistedWorkspace | null {
 
 export interface MonthlyPoint { month: string; period: string; income: number; expenses: number; reconciledRate: number }
 export interface ActivityPoint { month: string; period: string; documents: number; validations: number; volumeTnd: number }
+export interface RadarItem { clientId: string; companyName: string; key: string; label: string; period: string | null; due: string; daysLeft: number; readiness: number; risk: 'critical' | 'high' | 'medium' | 'low' | 'done'; missing: string[]; stage: number; reason: string; toConfirm: boolean }
+export interface CashPoint { month: string; inflow: number; outflow: number; net: number; low?: number; high?: number }
+export interface Cashflow { clientId: string; history: CashPoint[]; forecast: CashPoint[]; overdueReceivables: number; alert: string; method: string }
+export interface LegalPoint { key: string; title: string; text: string; article: string; explanation: string; status: string; rule: string; where: string; route: string; alertsOpen: number; alertsTotal: number; clientsReady?: number; clientsTotal?: number }
 export interface ServerObligation { key: string; label?: string; due: string; frequency?: string; clientId: string; companyName: string; [k: string]: unknown }
 
 interface AppContextValue {
@@ -150,6 +154,9 @@ interface AppContextValue {
   monthlyFinancial: MonthlyPoint[];
   platformActivity: ActivityPoint[];
   obligations: ServerObligation[];
+  deadlineRadar: RadarItem[];
+  cashflow: Record<string, Cashflow>;
+  legalPoints: LegalPoint[];
   authChecked: boolean;
   loaded: boolean;
   refresh: () => Promise<void>;
@@ -1677,6 +1684,9 @@ export const AppProvider: React.FC<{
   // =====================================================================================
   const [monthlyFinancial, setMonthlyFinancial] = useState<MonthlyPoint[]>([]);
   const [platformActivity, setPlatformActivity] = useState<ActivityPoint[]>([]);
+  const [deadlineRadar, setDeadlineRadar] = useState<RadarItem[]>([]);
+  const [cashflow, setCashflow] = useState<Record<string, Cashflow>>({});
+  const [legalPoints, setLegalPoints] = useState<LegalPoint[]>([]);
   const [obligations, setObligations] = useState<ServerObligation[]>([]);
   const [serverKpis, setServerKpis] = useState({
     documentsAnalyzed: 0,
@@ -1803,6 +1813,9 @@ export const AppProvider: React.FC<{
     setAccountingPeriods(s.accountingPeriods || []);
     setMonthlyFinancial(s.monthlyFinancial || []);
     setPlatformActivity(s.platformActivity || []);
+    setDeadlineRadar(s.deadlineRadar || []);
+    setCashflow(s.cashflow || {});
+    setLegalPoints(s.legalPoints || []);
     setObligations(s.obligations || []);
     if (s.kpis) setServerKpis(s.kpis);
     setLoaded(true);
@@ -1932,6 +1945,9 @@ export const AppProvider: React.FC<{
     kpis: { ...serverKpis, pendingValidations: validations.filter((v) => v.status === 'pending').length },
     monthlyFinancial,
     platformActivity,
+    deadlineRadar,
+    cashflow,
+    legalPoints,
     obligations,
     authChecked,
     loaded,
@@ -2207,7 +2223,19 @@ export const AppProvider: React.FC<{
       return optimistic;
     },
     uploadClientFile: (p: Parameters<AppContextValue['uploadClientFile']>[0] & { realFile?: File }) => {
-      const folder = p.folderKey === '02_comptabilite_mensuelle' && p.monthlyCategory ? `${p.folderKey}/${p.monthlyCategory}` : p.folderKey;
+      // Sub-folder: the monthly category, or the label's slug (the server knows the same tree and checks it).
+      const SUB_SLUGS: Record<string, string> = {
+        Patente: 'patente', Statuts: 'statuts', 'CIN du dirigeant': 'cin_dirigeant', 'Contrat de location': 'contrat_location',
+        RNE: 'rne', 'Affiliation CNSS': 'affiliation_cnss', 'Retenues sur achats': 'retenues_achats',
+        'Retenues sur ventes': 'retenues_ventes', 'Attestations et justificatifs': 'attestations',
+        'Déclarations mensuelles': 'declarations_mensuelles', 'Acomptes provisionnels': 'acomptes',
+        'Impôt sur les sociétés (IS)': 'is', Bilan: 'bilan', 'État de résultat': 'etat_resultat', Annexes: 'annexes',
+        'Documents de clôture': 'cloture', 'Déclarations CNSS': 'declarations_cnss',
+        'Déclarations des employés': 'declarations_employes', 'Documents du personnel': 'personnel',
+        'Demandes clients': 'demandes_clients', 'Documents complémentaires': 'complementaires', Messages: 'messages',
+      };
+      const sub = p.folderKey === '02_comptabilite_mensuelle' ? p.monthlyCategory : SUB_SLUGS[p.subCategoryLabel];
+      const folder = sub ? `${p.folderKey}/${sub}` : p.folderKey;
       const periodic = p.folderKey === '02_comptabilite_mensuelle' || p.folderKey === '03_retenues_source';
       const optimistic = { ...p, id: `pending-${Date.now()}`, uploadDate: new Date().toISOString(), uploadedBy: currentUser?.name || '', uploadedByRole: currentUser?.role || 'client', status: 'processing', clientVisible: p.clientVisible ?? true, history: [] } as unknown as ClientFile;
       if (!needFile(p.realFile)) return optimistic;

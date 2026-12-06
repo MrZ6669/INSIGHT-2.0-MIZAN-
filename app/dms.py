@@ -23,8 +23,37 @@ ROOTS = ["01_juridique", "02_comptabilite_mensuelle", "03_retenues_source", "04_
 MONTHLY_SUBS = ["factures_achat", "factures_vente", "releves_bancaires", "pieces_justificatives", "retenues_source"]
 PERIODIC = {"02_comptabilite_mensuelle", "03_retenues_source"}
 WORKFLOW = 7  # 1 pieces awaited, 2 received, 3 AI analysis, 4 accountant check, 5 declaration ready, 6 declared, 7 paid
-TREE = [{"key": r, "subs": MONTHLY_SUBS if r == "02_comptabilite_mensuelle" else [], "periodic": r in PERIODIC}
-        for r in ROOTS]
+# Sub-folders of the other roots: the same tree as the front (slug -> label). Optional for these roots.
+SUB_LABELS = {
+    "01_juridique": {"patente": "Patente", "statuts": "Statuts", "cin_dirigeant": "CIN du dirigeant",
+                     "contrat_location": "Contrat de location", "rne": "RNE", "affiliation_cnss": "Affiliation CNSS"},
+    "03_retenues_source": {"retenues_achats": "Retenues sur achats", "retenues_ventes": "Retenues sur ventes",
+                           "attestations": "Attestations et justificatifs"},
+    "04_declarations_fiscales": {"declarations_mensuelles": "Déclarations mensuelles",
+                                 "acomptes": "Acomptes provisionnels", "is": "Impôt sur les sociétés (IS)"},
+    "05_etats_financiers": {"bilan": "Bilan", "etat_resultat": "État de résultat", "annexes": "Annexes",
+                            "cloture": "Documents de clôture"},
+    "06_dossier_social": {"affiliation_cnss": "Affiliation CNSS", "declarations_cnss": "Déclarations CNSS",
+                          "declarations_employes": "Déclarations des employés", "personnel": "Documents du personnel"},
+    "07_correspondances": {"demandes_clients": "Demandes clients", "complementaires": "Documents complémentaires",
+                           "messages": "Messages"},
+}
+MONTHLY_LABELS = {"factures_achat": "Factures d'achat", "factures_vente": "Factures de vente",
+                  "releves_bancaires": "Relevés bancaires", "pieces_justificatives": "Pièces justificatives",
+                  "retenues_source": "Retenues à la source"}
+TREE = [{"key": r, "subs": MONTHLY_SUBS if r == "02_comptabilite_mensuelle" else list(SUB_LABELS.get(r, {})),
+         "periodic": r in PERIODIC, "sub_required": r == "02_comptabilite_mensuelle"} for r in ROOTS]
+
+
+def sub_label(folder: str | None) -> str:
+    root, _, sub = (folder or "").partition("/")
+    return MONTHLY_LABELS.get(sub) or SUB_LABELS.get(root, {}).get(sub) or ""
+
+
+def sub_slug(root: str, label: str) -> str | None:
+    """Front label ('Statuts') -> slug ('statuts'); None if unknown."""
+    table = MONTHLY_LABELS if root == "02_comptabilite_mensuelle" else SUB_LABELS.get(root, {})
+    return next((k for k, v in table.items() if v == label or k == label), None)
 
 # Where a document lands when it came in through a request (no folder chosen).
 AUTO_FOLDER = {"purchase_invoice": "02_comptabilite_mensuelle/factures_achat",
@@ -55,7 +84,7 @@ def check_folder(folder: str | None, period: str | None) -> tuple[str | None, st
         return None, None
     root, _, sub = folder.partition("/")
     node = next((n for n in TREE if n["key"] == root), None)
-    if node is None or (sub and sub not in node["subs"]) or (node["subs"] and not sub):
+    if node is None or (sub and sub not in node["subs"]) or (node["sub_required"] and not sub):
         raise DmsError("unknown folder")
     if node["periodic"]:
         try:

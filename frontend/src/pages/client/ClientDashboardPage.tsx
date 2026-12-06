@@ -22,6 +22,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useApp } from '../../context/AppContext';
+import { CashflowForecast, DeadlineRadar, LegalPointsPanel } from '../../components/insights/Insights';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { formatTND } from '../../utils/formatters';
@@ -37,10 +38,12 @@ export const ClientDashboardPage: React.FC = () => {
     documents,
     missingDocRequests,
     clientMessages,
+    salesInvoices,
+    onboardingDocs,
   } = useApp();
   const navigate = useNavigate();
 
-  const clientId = currentUser?.clientId || 'comp-carthage';
+  const clientId = currentUser?.clientId || '';
   const company = clientCompanies.find((c) => c.id === clientId);
   const companyName = company?.name || currentUser?.companyName || '';
   const assignedAcc = accountants.find((a) => a.id === company?.assignedAccountantId);
@@ -64,6 +67,17 @@ export const ClientDashboardPage: React.FC = () => {
   ).length;
   const waitingDocsCount = myRequests.filter((r) => r.status === 'waiting_documents').length;
   const completedCount = myRequests.filter((r) => r.status === 'completed').length;
+
+  // Invoicing and onboarding, from the client's own records in the database.
+  const today = new Date().toISOString().slice(0, 10);
+  const myInvoices = salesInvoices.filter((i) => i.clientId === clientId && i.status !== 'cancelled' && i.status !== 'draft');
+  const openInvoices = myInvoices.filter((i) => i.remainingBalance > 0);
+  const overdueInvoices = openInvoices.filter((i) => i.dueDate < today);
+  const receivable = openInvoices.reduce((a, i) => a + i.remainingBalance, 0);
+  const invoiced = myInvoices.reduce((a, i) => a + i.totalTtc, 0);
+  const collected = myInvoices.reduce((a, i) => a + i.amountPaid, 0);
+  const myOnboarding = onboardingDocs.filter((d) => d.clientId === clientId);
+  const onboardingDone = myOnboarding.filter((d) => d.status === 'valide').length;
 
   const firstName = (currentUser?.name || '').split(' ')[0];
 
@@ -290,6 +304,68 @@ export const ClientDashboardPage: React.FC = () => {
           </div>
         </Card>
       </div>
+
+      {/* Invoicing + legal file */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <Card className="lg:col-span-7">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-[#0F172A]">Ma facturation</h3>
+            <button onClick={() => navigate('/client/invoicing/invoices')} className="text-xs font-semibold text-[#2563EB] hover:underline">Voir les factures</button>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {[
+              { l: 'Facturé (TTC)', v: formatTND(invoiced), r: '/client/invoicing/invoices' },
+              { l: 'Encaissé', v: formatTND(collected), r: '/client/invoicing/payments' },
+              { l: 'Reste à encaisser', v: formatTND(receivable), r: '/client/invoicing/invoices' },
+              { l: 'Factures échues', v: String(overdueInvoices.length), r: '/client/invoicing/invoices', warn: overdueInvoices.length > 0 },
+            ].map((k) => (
+              <button key={k.l} onClick={() => navigate(k.r)} className={`rounded-xl p-3 text-start hover:ring-1 hover:ring-[#2563EB]/40 ${k.warn ? 'bg-[#FEF2F2]' : 'bg-[#F8FAFC]'}`}>
+                <p className="text-[11px] text-[#64748B]">{k.l}</p>
+                <p className={`text-sm font-semibold ${k.warn ? 'text-[#B91C1C]' : 'text-[#0F172A]'}`}>{k.v}</p>
+              </button>
+            ))}
+          </div>
+          {overdueInvoices.length > 0 && (
+            <ul className="mt-3 space-y-1.5">
+              {overdueInvoices.slice(0, 3).map((i) => (
+                <li key={i.id} className="flex items-center justify-between rounded-lg border border-slate-200/80 px-3 py-1.5 text-xs">
+                  <span className="text-[#0F172A]">{i.number} · {i.customerName}</span>
+                  <span className="text-[#B91C1C]">échue le {i.dueDate} · {formatTND(i.remainingBalance)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+        <Card className="lg:col-span-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-[#0F172A]">Dossier juridique</h3>
+            <span className="text-xs text-[#64748B]">{onboardingDone}/{myOnboarding.length || 6} validés</span>
+          </div>
+          <div className="mb-3 h-1.5 rounded-full bg-slate-100">
+            <div className="h-1.5 rounded-full bg-[#16A34A]" style={{ width: `${myOnboarding.length ? (100 * onboardingDone) / myOnboarding.length : 0}%` }} />
+          </div>
+          <ul className="space-y-1.5">
+            {myOnboarding.map((d) => (
+              <li key={d.id} className="flex items-center justify-between text-xs">
+                <span className="text-[#0F172A]">{d.label}</span>
+                <span className={d.status === 'valide' ? 'text-[#15803D]' : d.status === 'a_fournir' ? 'text-[#B91C1C]' : 'text-[#A16207]'}>
+                  {{ valide: 'Validé', recu: 'Reçu', a_verifier: 'En vérification', a_fournir: 'À fournir' }[d.status]}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {myOnboarding.some((d) => d.status === 'a_fournir') && (
+            <button onClick={() => navigate('/client/documents')} className="mt-3 text-xs font-semibold text-[#2563EB] hover:underline">Déposer les documents manquants</button>
+          )}
+        </Card>
+      </div>
+
+      {/* Deadlines + cash flow */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-6"><DeadlineRadar clientId={clientId} compact limit={5} /></div>
+        <div className="lg:col-span-6"><CashflowForecast clientId={clientId} /></div>
+      </div>
+      <LegalPointsPanel />
 
       {/* Bottom Row: Recent Requests + Recently Uploaded Documents */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

@@ -23,6 +23,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { CashflowForecast, DeadlineRadar, LegalPointsPanel } from '../components/insights/Insights';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { AgentBadge } from '../components/ui/AgentBadge';
@@ -172,6 +173,13 @@ export const DashboardPage: React.FC = () => {
           );
         })}
       </div>
+
+      {/* Smart deadline radar + predictive cash flow (computed by the server) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-6"><DeadlineRadar limit={6} /></div>
+        <div className="lg:col-span-6"><CashflowForecast /></div>
+      </div>
+      <LegalPointsPanel />
 
       {/* Chart + Reconciliation Progress */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

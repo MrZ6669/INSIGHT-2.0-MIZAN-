@@ -9,6 +9,7 @@ outbox gate, and a client's Copilot only ever sees that client's own files.
 from __future__ import annotations
 
 import json
+from datetime import date
 import re
 import uuid
 
@@ -23,16 +24,34 @@ from app.llm import router
 from app.models import CopilotRoute
 
 # Per role: screen name -> route of the React app, query names, prepare targets.
+# The pages of each role's own dashboard (React routes). Settings pages are never reachable through the Copilot:
+# they change how the platform works and stay a deliberate human click.
 ALLOWED = {
-    "accountant": {"navigate": {"board": "/", "approvals": "/validation", "clients": "/clients",
-                                "notes": "/notes-internes", "audit": "/journal", "new_request": "/nouvelle-demande"},
-                   "query": {"pending_approvals", "needs_human", "open_alerts", "files_by_client"},
+    "accountant": {"navigate": {"board": "/", "analysis": "/ai-analysis", "reconciliation": "/reconciliation",
+                                "anomalies": "/anomalies", "notes": "/anomalies", "documents": "/documents",
+                                "clients": "/client-files", "calendar": "/calendar", "requests": "/requests",
+                                "new_request": "/requests", "approvals": "/validation", "reports": "/reports",
+                                "audit": "/activity-logs"},
+                   "query": {"pending_approvals", "needs_human", "open_alerts", "files_by_client", "deadlines",
+                             "cashflow", "overdue_invoices"},
                    "prepare": {"einvoice_advice"}},
-    "client": {"navigate": {"my_files": "/", "new_request": "/nouvelle-demande", "einvoice": "/facturation-electronique"},
-               "query": {"my_files", "waiting_for_me", "missing_docs", "next_deadline"}, "prepare": set()},
-    "admin": {"navigate": {"users": "/", "audit": "/journal", "status": "/systeme"},
-              "query": {"active_users"}, "prepare": set()},
+    "client": {"navigate": {"my_files": "/client", "board": "/client", "requests": "/client/requests",
+                            "new_request": "/client/new-request", "documents": "/client/documents",
+                            "obligations": "/client/obligations", "einvoice": "/client/obligations",
+                            "missing": "/client/missing-documents", "tracking": "/client/tracking",
+                            "messages": "/client/messages", "invoicing": "/client/invoicing",
+                            "invoices": "/client/invoicing/invoices", "payments": "/client/invoicing/payments",
+                            "customers": "/client/invoicing/customers"},
+               "query": {"my_files", "waiting_for_me", "missing_docs", "next_deadline", "deadlines", "cashflow",
+                         "overdue_invoices"},
+               "prepare": set()},
+    "admin": {"navigate": {"board": "/admin", "users": "/admin/users", "accountants": "/admin/accountants",
+                           "clients": "/admin/clients", "roles": "/admin/roles", "monitoring": "/admin/monitoring",
+                           "audit": "/admin/monitoring", "status": "/admin/monitoring"},
+              "query": {"active_users", "open_alerts_count"}, "prepare": set()},
 }
+SETTINGS_WORDS = ("paramètre", "parametre", "settings", "setting", "réglage", "configuration", "إعدادات")
+
 
 # Requests to DO a sensitive action are refused before any model sees them (questions about them are fine).
 FORBIDDEN = re.compile(
@@ -54,6 +73,10 @@ MESSAGES = {
            "no_source": "Je n'ai pas trouvé de source sur ce sujet.",
            "pending": "{n} message(s) attendent votre validation.", "needs_human": "{n} dossier(s) à vérifier.",
            "alerts": "Alertes ouvertes : {list}.", "none": "aucune", "no_files": "aucun dossier",
+           "settings": "Je n'ouvre pas les paramètres : ils changent le fonctionnement de la plateforme. Utilisez le menu Paramètres vous-même.",
+           "deadlines": "Échéances à risque : {list}.", "no_deadline": "Aucune échéance à risque.",
+           "cash": "{name} : solde prévu {net} TND le mois prochain ({low} à {high}). {alert}",
+           "overdue": "{n} facture(s) client échue(s), {amount} TND restant dû.", "alerts_count": "{n} alerte(s) ouverte(s) sur la plateforme.",
            "missing": "Documents demandés par le cabinet : {list}.", "no_missing": "Aucun document ne vous est demandé pour le moment.",
            "deadline": "Prochaine échéance : {name}, le {due} (dans {days} jour(s)). Date à confirmer avec votre comptable.",
            "obligations": {"monthly_declaration": "déclaration mensuelle", "cnss_quarterly": "déclaration CNSS trimestrielle",
@@ -69,6 +92,10 @@ MESSAGES = {
            "no_source": "I found no source on this topic.",
            "pending": "{n} message(s) are waiting for your approval.", "needs_human": "{n} file(s) to check.",
            "alerts": "Open alerts: {list}.", "none": "none", "no_files": "no file",
+           "settings": "I don't open settings: they change how the platform works. Please use the Settings menu yourself.",
+           "deadlines": "Deadlines at risk: {list}.", "no_deadline": "No deadline at risk.",
+           "cash": "{name}: expected balance {net} TND next month ({low} to {high}). {alert}",
+           "overdue": "{n} overdue customer invoice(s), {amount} TND still due.", "alerts_count": "{n} open alert(s) on the platform.",
            "missing": "Documents the firm asked you for: {list}.", "no_missing": "No document is requested from you right now.",
            "deadline": "Next deadline: {name}, on {due} (in {days} day(s)). Date to confirm with your accountant.",
            "obligations": {"monthly_declaration": "monthly return", "cnss_quarterly": "quarterly CNSS return",
@@ -84,6 +111,10 @@ MESSAGES = {
            "no_source": "لم أجد مصدرًا حول هذا الموضوع.",
            "pending": "{n} رسالة في انتظار مصادقتك.", "needs_human": "{n} ملف للتثبت.",
            "alerts": "التنبيهات المفتوحة: {list}.", "none": "لا شيء", "no_files": "لا يوجد ملف",
+           "settings": "لا أفتح الإعدادات: فهي تغيّر طريقة عمل المنصة. استعمل قائمة الإعدادات بنفسك.",
+           "deadlines": "مواعيد في خطر: {list}.", "no_deadline": "لا توجد مواعيد في خطر.",
+           "cash": "{name}: الرصيد المتوقع {net} دينار الشهر القادم (بين {low} و {high}). {alert}",
+           "overdue": "{n} فاتورة حريف متأخرة، {amount} دينار متبقية.", "alerts_count": "{n} تنبيه مفتوح على المنصة.",
            "missing": "الوثائق التي طلبها المكتب: {list}.", "no_missing": "لا توجد وثيقة مطلوبة منك حاليا.",
            "deadline": "الموعد القادم: {name}، يوم {due} (بعد {days} يوم). التاريخ يؤكده محاسبك.",
            "obligations": {"monthly_declaration": "التصريح الشهري", "cnss_quarterly": "تصريح CNSS الثلاثي",
@@ -121,6 +152,12 @@ def keyword_route(masked: str, role: str = "accountant") -> CopilotRoute:
         return CopilotRoute(action="none")
     if role == "accountant" and tok and any(w in low for w in ("conseil", "prépare", "prepare", "rédige", "أعد", "حضّر")):
         return CopilotRoute(action="prepare", target="einvoice_advice", client_token=tok)
+    if any(w in low for w in ("trésorerie", "tresorerie", "cash", "سيولة")):
+        return CopilotRoute(action="query", target="cashflow", client_token=tok)
+    if any(w in low for w in ("impayé", "impaye", "unpaid", "overdue invoice", "retard de paiement", "غير مدفوعة")):
+        return CopilotRoute(action="query", target="overdue_invoices", client_token=tok)
+    if role == "accountant" and any(w in low for w in ("échéance", "echeance", "deadline", "radar", "موعد")):
+        return CopilotRoute(action="query", target="deadlines", client_token=tok)
     if role == "client":
         if any(w in low for w in ("échéance", "echeance", "deadline", "déclaration", "declaration", "موعد", "تصريح")):
             return CopilotRoute(action="query", target="next_deadline")
@@ -140,16 +177,29 @@ def keyword_route(masked: str, role: str = "accountant") -> CopilotRoute:
                       "files_by_client" if tok else "pending_approvals")
         return CopilotRoute(action="query", target=target, client_token=tok)
     if any(v in low for v in ("ouvre", "va ", "aller", "affiche", "montre", "open", "go to", "show", "افتح", "اعرض")):
-        words = {"accountant": (("journal", "audit"), ("audit", "audit"), ("سجل", "audit"), ("client", "clients"),
-                                ("حرفاء", "clients"), ("note", "notes"), ("valid", "approvals"),
-                                ("approv", "approvals"), ("nouvelle", "new_request"), ("new", "new_request"),
-                                ("tableau", "board"), ("board", "board")),
+        words = {"accountant": (("journal", "audit"), ("audit", "audit"), ("activit", "audit"), ("سجل", "audit"),
+                                ("anomal", "anomalies"), ("alerte", "anomalies"), ("note", "notes"),
+                                ("rapproch", "reconciliation"), ("banque", "reconciliation"), ("bank", "reconciliation"),
+                                ("analyse", "analysis"), ("analysis", "analysis"), ("document", "documents"),
+                                ("calendrier", "calendar"), ("échéan", "calendar"), ("calendar", "calendar"),
+                                ("rapport", "reports"), ("report", "reports"), ("demande", "requests"),
+                                ("request", "requests"), ("valid", "approvals"), ("approv", "approvals"),
+                                ("client", "clients"), ("dossier", "clients"), ("حرفاء", "clients"),
+                                ("tableau", "board"), ("board", "board"), ("accueil", "board")),
                  "client": (("nouvelle", "new_request"), ("new", "new_request"), ("جديد", "new_request"),
-                            ("factur", "einvoice"), ("invoic", "einvoice"), ("فوترة", "einvoice"),
-                            ("dossier", "my_files"), ("file", "my_files"), ("ملف", "my_files")),
-                 "admin": (("utilisateur", "users"), ("user", "users"), ("مستخدم", "users"), ("journal", "audit"),
-                           ("audit", "audit"), ("سجل", "audit"), ("système", "status"), ("system", "status"),
-                           ("status", "status"), ("نظام", "status"))}[role]
+                            ("manquant", "missing"), ("missing", "missing"), ("message", "messages"),
+                            ("suivi", "tracking"), ("tracking", "tracking"), ("obligation", "obligations"),
+                            ("échéan", "obligations"), ("paiement", "payments"), ("payment", "payments"),
+                            ("client", "customers"), ("factur", "invoices"), ("invoic", "invoices"),
+                            ("فوترة", "invoicing"), ("document", "documents"), ("demande", "requests"),
+                            ("request", "requests"), ("dossier", "my_files"), ("file", "my_files"), ("ملف", "my_files"),
+                            ("tableau", "board"), ("accueil", "board")),
+                 "admin": (("utilisateur", "users"), ("user", "users"), ("مستخدم", "users"),
+                           ("comptable", "accountants"), ("accountant", "accountants"), ("entreprise", "clients"),
+                           ("client", "clients"), ("rôle", "roles"), ("role", "roles"), ("permission", "roles"),
+                           ("journal", "audit"), ("audit", "audit"), ("سجل", "audit"), ("surveillance", "monitoring"),
+                           ("monitoring", "monitoring"), ("système", "status"), ("system", "status"),
+                           ("نظام", "status"), ("tableau", "board"))}[role]
         for word, target in words:
             if word in low:
                 return CopilotRoute(action="navigate", target=target)
@@ -187,6 +237,11 @@ def handle(message: str, user: User, lang: str | None = None) -> dict:
                     reason="gateway unavailable: message not redacted, not routed")
         return {"action": "none", "answer": msg["unavailable"]}
 
+    if any(w in masked.lower() for w in SETTINGS_WORDS) and not QUESTION.search(masked):
+        audit.write("copilot.action", actor="copilot", actor_id=user.username, step="copilot", result="blocked",
+                    input_summary=f"role={user.role} lang={lang} action=navigate target=settings source=allow-list",
+                    reason="settings are never opened by the Copilot")
+        return {"action": "none", "answer": msg["settings"]}
     if is_command_to_act(masked):
         route, source = CopilotRoute(action="none"), "allow-list"
     else:
@@ -257,6 +312,34 @@ def _query(target: str, client: dict | None, user: User, msg: dict) -> str:
             o = obs[0]
             return msg["deadline"].format(name=msg["obligations"].get(o["key"], o["key"]), due=o["due"],
                                           days=o["days_left"])
+        if target == "open_alerts_count":
+            return msg["alerts_count"].format(n=conn.execute(text("SELECT COUNT(*) FROM alerts WHERE status='open'"))
+                                              .scalar())
+        if target in ("deadlines", "cashflow", "overdue_invoices"):
+            from app import insights, workspace
+            if user.role == "client":
+                ids = [user.client_id]
+            elif client is not None:
+                ids = [client["id"]]
+            else:
+                ids = [c["id"] for c in _clients(user)]
+            if target == "deadlines":
+                risky = [r for r in insights.deadline_radar(ids) if r["risk"] in ("critical", "high", "medium")][:4]
+                return msg["deadlines"].format(list="; ".join(
+                    f"{r['companyName']} — {r['label']} {r['due']} ({r['readiness']} %)" for r in risky)) \
+                    if risky else msg["no_deadline"]
+            recs = workspace.records({"invoice"}, ids).get("invoice", [])
+            if target == "overdue_invoices":
+                today = date.today().isoformat()
+                late = [r for r in recs if float(r.get("remainingBalance") or 0) > 0 and str(r.get("dueDate")) < today]
+                return msg["overdue"].format(n=len(late), amount=f"{sum(float(r['remainingBalance']) for r in late):.3f}")
+            if len(ids) > 1 and client is None:
+                return msg["which_client"]
+            cf = insights.cashflow(ids[0], recs)
+            nxt = cf["forecast"][0]
+            name = next((c["display_name"] for c in _clients(user) if c["id"] == ids[0]), "")
+            return msg["cash"].format(name=name, net=f"{nxt['net']:.3f}", low=f"{nxt['low']:.3f}",
+                                      high=f"{nxt['high']:.3f}", alert=cf["alert"]).strip()
         if target == "active_users":
             return msg["users"].format(n=conn.execute(text("SELECT COUNT(*) FROM users WHERE active = 1")).scalar())
         if target == "pending_approvals":

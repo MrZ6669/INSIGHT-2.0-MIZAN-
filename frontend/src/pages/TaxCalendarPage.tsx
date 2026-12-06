@@ -14,6 +14,7 @@ import { MONTHS_FR, TAX_OBLIGATIONS_CATALOG } from '../data/constants';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Modal } from '../components/ui/Modal';
+import { DeadlineRadar } from '../components/insights/Insights';
 import type {
   AccountingTask,
   AccountingTaskStatus,
@@ -169,6 +170,7 @@ export const TaxCalendarPage: React.FC = () => {
 
   return (
     <div className="space-y-6 animate-fade-slide-up">
+      <DeadlineRadar limit={30} />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
