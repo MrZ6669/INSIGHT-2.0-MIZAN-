@@ -1750,6 +1750,10 @@ export const AppProvider: React.FC<{
   };
   // Read locally but not yet confirmed by the server: a poll arriving in between must not show them unread again.
   const readLocally = useRef(new Set<string>());
+  // Decisions already taken in this tab: a snapshot fetched before the server recorded them must not bring the
+  // card back. mutationSeq drops any snapshot whose request started before the latest action.
+  const decidedLocally = useRef(new Map<string, ValidationStatus>());
+  const mutationSeq = useRef(0);
 
   const ROUTES: Record<string, Record<string, string>> = {
     accountant: { '/a-valider': '/validation', '/dossiers-clients': '/client-files', '/calendrier': '/calendar' },
@@ -1790,7 +1794,14 @@ export const AppProvider: React.FC<{
     setAnomalies(s.anomalies || []);
     setDocuments(s.documents || []);
     setClientRequests(s.clientRequests || []);
-    setValidations(s.validations || []);
+    setValidations(
+      (s.validations || []).map((v: ValidationItem) => {
+        const local = decidedLocally.current.get(v.id);
+        if (!local) return v;
+        if (v.status !== 'pending') decidedLocally.current.delete(v.id); // the server has it now
+        return v.status === 'pending' ? { ...v, status: local } : v;
+      })
+    );
     setActivityLogs(s.activityLogs || []);
     setNotifications(
       (s.notifications || []).map((n: any) => ({
@@ -1824,8 +1835,11 @@ export const AppProvider: React.FC<{
   }, []);
 
   const refresh = useCallback(async () => {
+    const seq = mutationSeq.current;
     try {
-      applySnapshot(await api('/workspace'));
+      const snap = await api('/workspace');
+      if (seq !== mutationSeq.current) return; // stale: an action happened meanwhile, its own refresh follows
+      applySnapshot(snap);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) setCurrentUser(null);
     }
@@ -1856,8 +1870,9 @@ export const AppProvider: React.FC<{
   const fail = (e: unknown, title = 'Action refusée') => {
     addToast({ type: 'error', title, description: e instanceof Error ? e.message : String(e) });
   };
-  const run = (p: Promise<unknown>, ok?: string) =>
-    p
+  const run = (p: Promise<unknown>, ok?: string) => {
+    mutationSeq.current += 1;
+    return p
       .then(() => {
         if (ok) addToast({ type: 'success', title: ok });
         return refresh();
@@ -1866,6 +1881,7 @@ export const AppProvider: React.FC<{
         fail(e);
         return refresh();
       });
+  };
 
   // Records the server stores for screens our pipeline does not model (invoicing, tasks, folders, bank lines):
   // any change made by the existing screen logic is saved; the server recomputes totals and checks the role.
@@ -2008,12 +2024,17 @@ export const AppProvider: React.FC<{
     },
     handleValidationDecision: (id: string, decision: ValidationStatus, note?: string) => {
       setValidations((prev) => prev.map((v) => (v.id === id ? { ...v, status: decision, reviewerNote: note } : v)));
+      decidedLocally.current.set(id, decision);
       const item = validations.find((v) => v.id === id) as any;
+      const undo = (e: unknown) => {
+        decidedLocally.current.delete(id); // refused by the server: the card comes back with the error
+        throw e;
+      };
       if (decision === 'approved') {
-        run(api(`/outbox/${id}/approve`, { method: 'POST', body: { subject: item?.subject, body: item?.body } }), 'Validé et envoyé');
+        run(api(`/outbox/${id}/approve`, { method: 'POST', body: { subject: item?.subject, body: item?.body } }).catch(undo), 'Validé et envoyé');
       } else {
         const reason = (note || '').trim() || (decision === 'changes_requested' ? 'Modifications demandées' : 'Rejeté par le comptable');
-        run(api(`/outbox/${id}/reject`, { method: 'POST', body: { reason } }), 'Décision enregistrée');
+        run(api(`/outbox/${id}/reject`, { method: 'POST', body: { reason } }).catch(undo), 'Décision enregistrée');
       }
     },
     updateAnomalyStatus: (id: string, status: AnomalyStatus) => {

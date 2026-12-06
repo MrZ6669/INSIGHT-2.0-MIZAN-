@@ -15,6 +15,7 @@ the API uses. Amounts are integer millimes; VAT rates come from rules/config.jso
 from __future__ import annotations
 
 import json
+import random
 import uuid
 from datetime import date, timedelta
 from pathlib import Path
@@ -28,6 +29,14 @@ from app.outbox import gate
 
 ACC = "comptable"
 TODAY = date.today()
+_RULES = json.loads((Path(__file__).parent / "rules" / "config.json").read_text())
+VAT_PCT = _RULES["vat_rates_percent"][0]
+TIMBRE_M = _RULES["timbre_fiscal_m"]  # TODO(confirm) in rules/config.json
+# Fictitious counterparties written on the seeded invoices.
+SUPPLIERS = ["Fournisseur Emballages Demo (fictitious)", "Imprimerie Centrale Demo (fictitious)",
+             "Transport Rapide Demo (fictitious)"]
+CUSTOMERS = ["Client Grossiste Demo (fictitious)", "Société Distribution Demo (fictitious)",
+             "Hôtel Méditerranée Demo (fictitious)"]
 
 
 def _month(delta: int) -> tuple[int, int]:
@@ -73,25 +82,50 @@ def _archive_file(client_id: str) -> str:
     return fid
 
 
+def _money(m: int) -> str:
+    """Millimes -> '1 234,567' (same layout as data/generator)."""
+    d, r = divmod(m, 1000)
+    return f"{d:,}".replace(",", " ") + f",{r:03d}"
+
+
+def _mf(seed: str) -> str:
+    """A fictitious tax id in the generator's layout, stable per party (never a real one)."""
+    rnd = random.Random(seed)
+    return f"{rnd.randint(1000000, 9999999)}/{rnd.choice('ABCDEFGHJKLMNPQRSTUVWXYZ')}/A/M/000"
+
+
+def _invoice_lines(inv: dict, me: str) -> list[str]:
+    """The whole invoice written in the PDF: the extractor reads every field from here, nothing is injected."""
+    other = inv["counterparty"]
+    seller, buyer = (me, other) if inv["direction"] == "sales" else (other, me)
+    ht, vat, timbre = inv["ht"], inv["ht"] * VAT_PCT // 100, TIMBRE_M
+    return ["FACTURE", f"Fournisseur : {seller}", f"MF fournisseur : {_mf(seller)}", f"Client : {buyer}",
+            f"MF client : {_mf(buyer)}", f"Facture N° : {inv['number']}", f"Date : {inv['date']:%d/%m/%Y}",
+            "Désignation | Qté | PU HT | TVA", f"{inv['label']} | 1 | {_money(ht)} | {VAT_PCT}%",
+            f"Total HT : {_money(ht)}", f"TVA : {_money(vat)}", f"Timbre fiscal : {_money(timbre)}",
+            f"Total TTC : {_money(ht + vat + timbre)}"]
+
+
+SEEDED: dict[str, list[tuple[str, str]]] = {}  # archive file -> [(doc_id, intended doc_type)]
+
+
 def _file(fid: str, client_id: str, name: str, lines: list[str], folder: str, period: str | None,
-          *, doc_type: str, by: str = "accountant", invoice: dict | None = None) -> str:
+          *, doc_type: str, by: str = "accountant") -> str:
+    """Store the PDF and file it; extraction runs later, through the gateway, like any upload (_extract)."""
     doc_id = orchestrator.add_document(fid, name, _pdf(lines), actor_id=ACC, actor="accountant")
-    with db.engine().begin() as conn:
-        conn.execute(text("UPDATE documents SET status='present', kind=:k, doc_type=:t, source_format='pdf_text',"
-                          " ocr_confidence=1 WHERE id=:id"),
-                     {"k": "invoice" if invoice else "other", "t": doc_type, "id": doc_id})
-        if invoice:
-            conn.execute(text(
-                "INSERT INTO invoices (id, doc_id, file_id, client_id, direction, supplier_token, buyer_token, number,"
-                " date, source_format, invoice_lines, ht_m, vat_m, timbre_m, ttc_m, confidence, checks, created_at)"
-                " VALUES (:id, :d, :f, :c, :dir, :sup, :buy, :n, :dt, 'pdf_text', '[]', :ht, :vat, :tim, :ttc, 1, '{}',"
-                " UTC_TIMESTAMP())"),
-                {"id": str(uuid.uuid4()), "d": doc_id, "f": fid, "c": client_id, "dir": invoice["direction"],
-                 "sup": invoice.get("supplier"), "buy": invoice.get("buyer"), "n": invoice["number"],
-                 "dt": invoice["date"], "ht": invoice["ht"], "vat": invoice["vat"], "tim": invoice.get("timbre", 1000),
-                 "ttc": invoice["ht"] + invoice["vat"] + invoice.get("timbre", 1000)})
     dms.file_document(doc_id, folder, period, uploaded_by=by)
+    SEEDED.setdefault(fid, []).append((doc_id, doc_type))
     return doc_id
+
+
+def _extract(fid: str, client_id: str) -> None:
+    """Run the real extraction (local gateway: PDF text, parse, mask, validation rules) on the filed documents.
+    The figures shown in "Analyse IA" are what was read from each PDF; a field missing from the PDF stays empty."""
+    orchestrator._extract_pending(fid, orchestrator._file(fid), orchestrator._client(client_id))
+    with db.engine().begin() as conn:  # keep the folder's document type for non-invoice papers (patente, bilan...)
+        for doc_id, doc_type in SEEDED.pop(fid, []):
+            conn.execute(text("UPDATE documents SET doc_type=:t WHERE id=:id AND kind <> 'invoice'"),
+                         {"t": doc_type, "id": doc_id})
 
 
 LEGAL = [("patente", "Patente", "patente"), ("statuts", "Statuts", "statuts"),
@@ -114,18 +148,16 @@ def _company_docs(client_id: str, name: str, *, legal: int, months: dict[int, li
         for i, sub in enumerate(subs):
             if sub == "factures_vente":
                 ht = sales_m + 37_000 * ago
-                _file(fid, client_id, f"FV-{per}-{i + 1:02d}.pdf",
-                      [name, f"FACTURE N° FV-{per}-{i + 1:02d}", f"Date : {day:%d/%m/%Y}", f"Total HT : {ht / 1000:.3f}"],
-                      f"02_comptabilite_mensuelle/{sub}", per, doc_type="sales_invoice",
-                      invoice={"direction": "sales", "number": f"FV-{per}-{i + 1:02d}", "date": day, "ht": ht,
-                               "vat": ht * 19 // 100})
+                inv = {"direction": "sales", "number": f"FV-{per}-{i + 1:02d}", "date": day, "ht": ht,
+                       "counterparty": CUSTOMERS[(ago + i) % len(CUSTOMERS)], "label": "Vente de marchandises"}
+                _file(fid, client_id, f"FV-{per}-{i + 1:02d}.pdf", _invoice_lines(inv, name),
+                      f"02_comptabilite_mensuelle/{sub}", per, doc_type="sales_invoice")
             elif sub == "factures_achat":
                 ht = purchase_m + 21_000 * ago
-                _file(fid, client_id, f"FA-{per}-{i + 1:02d}.pdf",
-                      ["Fournisseur (fictif)", f"Facture N° FA-{per}-{i + 1:02d}", f"Date : {day:%d/%m/%Y}"],
-                      f"02_comptabilite_mensuelle/{sub}", per, doc_type="purchase_invoice",
-                      invoice={"direction": "purchase", "number": f"FA-{per}-{i + 1:02d}", "date": day, "ht": ht,
-                               "vat": ht * 19 // 100, "supplier": suppliers[(ago + i) % len(suppliers)]})
+                inv = {"direction": "purchase", "number": f"FA-{per}-{i + 1:02d}", "date": day, "ht": ht,
+                       "counterparty": SUPPLIERS[(ago + i) % len(SUPPLIERS)], "label": "Achat de fournitures"}
+                _file(fid, client_id, f"FA-{per}-{i + 1:02d}.pdf", _invoice_lines(inv, name),
+                      f"02_comptabilite_mensuelle/{sub}", per, doc_type="purchase_invoice")
             elif sub == "releves_bancaires":
                 _file(fid, client_id, f"Releve-{per}.pdf", [name, f"Relevé de compte {per}", "Banque (fictive)"],
                       f"02_comptabilite_mensuelle/{sub}", per, doc_type="bank_statement")
@@ -144,6 +176,7 @@ def _company_docs(client_id: str, name: str, *, legal: int, months: dict[int, li
               "06_dossier_social/declarations_cnss", None, doc_type="other")
         _file(fid, client_id, "Accuse-reception-El-Fatoora.pdf", [name, "Adhésion El Fatoora (fictif)"],
               "07_correspondances/complementaires", None, doc_type="other")
+    _extract(fid, client_id)
 
 
 def _record(kind: str, data: dict) -> dict:

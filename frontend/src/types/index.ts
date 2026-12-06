@@ -74,11 +74,12 @@ export interface ExtractedInvoiceData {
   invoiceNumber: string;
   invoiceDate: string;
   dueDate: string;
-  htAmount: number;
-  vatRate: number;
-  vatAmount: number;
-  timbreFiscal: number;
-  ttcAmount: number;
+  // null = not found in the document (never a default value)
+  htAmount: number | null;
+  vatRate: number | null;
+  vatAmount: number | null;
+  timbreFiscal: number | null;
+  ttcAmount: number | null;
   currency: 'TND';
   taxId: string;
   lineItems: {

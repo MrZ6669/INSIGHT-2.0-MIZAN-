@@ -3,11 +3,13 @@ import { Download, FileWarning, Loader2 } from 'lucide-react';
 
 /** Shows the ORIGINAL stored file (image, PDF or XML), readable or not. The server streams it from the
  *  gateway; we load it as a blob so the browser's PDF viewer works despite the sandbox CSP header. */
-export const DocumentPreview: React.FC<{ url?: string | null; fileName: string; className?: string }> = ({
+export const DocumentPreview: React.FC<{ url?: string | null; fileName: string; className?: string; fill?: boolean }> = ({
   url,
   fileName,
-  className = 'h-[560px]',
+  className: fixedHeight = 'h-[560px]',
+  fill = false, // take the full height of the parent (DocumentViewer)
 }) => {
+  const className = fill ? 'min-h-0 flex-1' : fixedHeight;
   const [state, setState] = useState<{ src: string; type: string; text?: string } | 'loading' | 'error' | null>(null);
 
   useEffect(() => {
@@ -32,7 +34,7 @@ export const DocumentPreview: React.FC<{ url?: string | null; fileName: string; 
     };
   }, [url]);
 
-  const box = `flex items-center justify-center rounded-xl border border-slate-200 bg-slate-50 ${className}`;
+  const box = `flex items-center justify-center rounded-xl border border-slate-200 bg-slate-50 ${fill ? 'h-full' : className}`;
   if (!url || state === 'error')
     return (
       <div className={`${box} flex-col gap-2 text-xs text-[#64748B]`}>
@@ -47,13 +49,13 @@ export const DocumentPreview: React.FC<{ url?: string | null; fileName: string; 
       </div>
     );
   return (
-    <div className="space-y-2">
+    <div className={fill ? 'flex h-full flex-col gap-2' : 'space-y-2'}>
       {state.type.startsWith('image/') ? (
-        <div className={`${box} overflow-auto bg-slate-100 p-2`}>
+        <div className={`flex items-center justify-center rounded-xl border border-slate-200 ${className} overflow-auto bg-slate-100 p-2`}>
           <img src={state.src} alt={fileName} className="max-h-full max-w-full object-contain shadow-sm" />
         </div>
       ) : state.text !== undefined ? (
-        <pre className={`${box} block overflow-auto whitespace-pre-wrap p-3 text-[11px] text-[#0F172A]`} dir="ltr">
+        <pre className={`rounded-xl border border-slate-200 bg-slate-50 ${className} block overflow-auto whitespace-pre-wrap p-3 text-[11px] text-[#0F172A]`} dir="ltr">
           {state.text}
         </pre>
       ) : (

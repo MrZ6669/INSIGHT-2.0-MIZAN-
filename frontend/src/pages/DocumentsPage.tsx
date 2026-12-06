@@ -13,7 +13,8 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { DocumentPreview } from '../components/ui/DocumentPreview';
+import { DocumentViewer } from '../components/ui/DocumentViewer';
+import { ExcelExportButton } from '../components/ui/ExcelExportButton';
 import { useApp } from '../context/AppContext';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -189,6 +190,7 @@ export const DocumentsPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2.5">
+          <ExcelExportButton clientId={folder.clientId || undefined} />
           <input
             ref={uploadInputRef}
             type="file"
@@ -451,19 +453,16 @@ export const DocumentsPage: React.FC = () => {
       )}
 
       {/* Preview Modal */}
-      <Modal
+      <DocumentViewer
         open={Boolean(previewDoc)}
         onClose={() => setPreviewDoc(null)}
         title={previewDoc?.fileName || ''}
         subtitle={previewDoc ? `${previewDoc.client} · ${CATEGORY_LABELS[previewDoc.category]}` : ''}
+        url={(previewDoc as (typeof previewDoc & { previewUrl?: string }) | null)?.previewUrl}
+        fileName={previewDoc?.fileName || ''}
       >
         {previewDoc && (
-          <div className="space-y-4 text-xs">
-            <DocumentPreview
-              url={(previewDoc as typeof previewDoc & { previewUrl?: string }).previewUrl}
-              fileName={previewDoc.fileName}
-              className="h-[420px]"
-            />
+          <div className="space-y-4">
             <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <Badge variant="neutral">{previewDoc.fileType} · {previewDoc.fileSize}</Badge>
@@ -502,7 +501,7 @@ export const DocumentsPage: React.FC = () => {
             </div>
           </div>
         )}
-      </Modal>
+      </DocumentViewer>
 
       {/* Delete Confirmation Modal */}
       <Modal

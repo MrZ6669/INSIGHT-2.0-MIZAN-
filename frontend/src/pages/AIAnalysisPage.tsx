@@ -38,6 +38,8 @@ export const AIAnalysisPage: React.FC = () => {
 
   const selectedFile =
     analyzedFiles.find((f) => f.id === selectedId) || analyzedFiles[0];
+  // null = the extractor did not find it in the document: shown as "absent", never as 0,000.
+  const money = (v: number | null | undefined) => (v == null ? '' : formatTND(v, language));
 
   // Real pipeline: files go to the agent (classification, OCR, extraction, checks); results come back
   // through the server snapshot. Nothing is invented here.
@@ -275,23 +277,23 @@ export const AIAnalysisPage: React.FC = () => {
                   { label: t.aiAnalysis.dueDate, value: selectedFile.extracted.dueDate },
                   {
                     label: t.aiAnalysis.htAmount,
-                    value: formatTND(selectedFile.extracted.htAmount, language),
+                    value: money(selectedFile.extracted.htAmount),
                     tabular: true,
                   },
                   {
                     label: t.aiAnalysis.vatAmount,
-                    value: formatTND(selectedFile.extracted.vatAmount, language),
+                    value: money(selectedFile.extracted.vatAmount),
                     tabular: true,
                     highlight: selectedFile.analysis.detectedInconsistencies.length > 0,
                   },
                   {
                     label: t.aiAnalysis.timbre,
-                    value: formatTND(selectedFile.extracted.timbreFiscal, language),
+                    value: money(selectedFile.extracted.timbreFiscal),
                     tabular: true,
                   },
                   {
                     label: t.aiAnalysis.ttcAmount,
-                    value: formatTND(selectedFile.extracted.ttcAmount, language),
+                    value: money(selectedFile.extracted.ttcAmount),
                     tabular: true,
                     bold: true,
                   },
@@ -314,7 +316,7 @@ export const AIAnalysisPage: React.FC = () => {
                         field.tabular ? 'tabular-nums' : ''
                       } ${field.highlight ? 'text-[#DC2626]' : ''}`}
                     >
-                      {field.value}
+                      {field.value || <span className="font-normal italic text-[#94A3B8]">Absent du document</span>}
                     </p>
                   </div>
                 ))}

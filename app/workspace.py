@@ -44,6 +44,11 @@ def tnd(m: int | None) -> float:
     return round((m or 0) / 1000, 3)
 
 
+def _opt_tnd(m: int | None) -> float | None:
+    """None when the value was not found in the document."""
+    return None if m is None else tnd(m)
+
+
 def _rows(q: str, params: dict | None = None, expand: tuple = ()) -> list[dict]:
     stmt = sql(q)
     for name in expand:
@@ -530,10 +535,14 @@ def _analyzed(d: dict, names: dict) -> dict:
             "date": _iso(d["created_at"]), "client": d["client_name"] or "", "clientId": d["client_id"],
             "fileId": d["file_id"], "status": status.get(d["status"], "pending"),
             "previewUrl": f"/api/documents/{d['id']}/preview", "statusReason": d.get("status_reason") or "",
+            # Only what the extractor read in the document: a field absent from the PDF stays null (shown as
+            # "absent du document"), never a computed or default value.
             "extracted": {"supplierName": _sub(d.get("supplier_token"), names), "supplierAddress": "",
                           "invoiceNumber": d.get("number") or "", "invoiceDate": _iso(d.get("inv_date")) or "",
-                          "dueDate": "", "htAmount": tnd(ht), "vatRate": round(100 * vat / ht) if ht else 0,
-                          "vatAmount": tnd(vat), "timbreFiscal": tnd(d.get("timbre_m")), "ttcAmount": tnd(d.get("ttc_m")),
+                          "dueDate": "", "htAmount": _opt_tnd(d.get("ht_m")),
+                          "vatRate": round(100 * vat / ht) if ht and d.get("vat_m") is not None else None,
+                          "vatAmount": _opt_tnd(d.get("vat_m")), "timbreFiscal": _opt_tnd(d.get("timbre_m")),
+                          "ttcAmount": _opt_tnd(d.get("ttc_m")),
                           "currency": "TND", "taxId": _sub(d.get("supplier_tax_id_token"), names),
                           "lineItems": [{"description": _sub(str(li.get("description") or li.get("label") or ""), names),
                                          "qty": li.get("qty") or 1,

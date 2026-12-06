@@ -11,11 +11,11 @@ import {
   Search,
   UploadCloud,
 } from 'lucide-react';
-import { DocumentPreview } from '../../components/ui/DocumentPreview';
+import { DocumentViewer } from '../../components/ui/DocumentViewer';
+import { ExcelExportButton } from '../../components/ui/ExcelExportButton';
 import { useApp } from '../../context/AppContext';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
-import { Modal } from '../../components/ui/Modal';
 import { formatTND, downloadOriginal } from '../../utils/formatters';
 import type { DocumentCategory, DocumentStatus, ManagedDocument } from '../../types';
 
@@ -128,6 +128,7 @@ export const ClientMyDocumentsPage: React.FC = () => {
             {t.clientPages.myDocsSubtitle} · <strong>{companyName}</strong>
           </p>
         </div>
+        <ExcelExportButton />
       </div>
 
       {/* Drag & Drop Upload Box */}
@@ -364,19 +365,16 @@ export const ClientMyDocumentsPage: React.FC = () => {
         </div>
       )}
 
-      <Modal
+      <DocumentViewer
         open={Boolean(previewDoc)}
         onClose={() => setPreviewDoc(null)}
         title={previewDoc?.fileName || ''}
         subtitle={previewDoc ? `${CATEGORY_LABELS[previewDoc.category]} · ${previewDoc.uploadDate}` : ''}
+        url={(previewDoc as (typeof previewDoc & { previewUrl?: string }) | null)?.previewUrl}
+        fileName={previewDoc?.fileName || ''}
       >
         {previewDoc && (
-          <div className="space-y-4 text-xs">
-            <DocumentPreview
-              url={(previewDoc as typeof previewDoc & { previewUrl?: string }).previewUrl}
-              fileName={previewDoc.fileName}
-              className="h-[420px]"
-            />
+          <div className="space-y-4">
             <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <Badge variant="neutral">
@@ -402,7 +400,7 @@ export const ClientMyDocumentsPage: React.FC = () => {
             </div>
           </div>
         )}
-      </Modal>
+      </DocumentViewer>
     </div>
   );
 };

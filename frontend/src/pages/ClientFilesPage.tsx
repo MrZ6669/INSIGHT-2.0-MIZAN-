@@ -27,6 +27,7 @@ import { MONTHS_FR, ROOT_CLIENT_FOLDERS } from '../data/constants';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Modal } from '../components/ui/Modal';
+import { DocumentViewer } from '../components/ui/DocumentViewer';
 import { ClientOnboardingWizardModal } from '../components/clients/ClientOnboardingWizardModal';
 import {
   InvoiceA4PreviewModal,
@@ -1641,11 +1642,13 @@ export const ClientFilesPage: React.FC = () => {
         </form>
       </Modal>
 
-      <Modal
+      <DocumentViewer
         open={Boolean(previewFile)}
         onClose={() => setPreviewFile(null)}
         title={previewFile?.fileName || ''}
         subtitle={previewFile ? `${previewFile.subCategoryLabel} · ${previewFile.fileSize}` : ''}
+        url={(previewFile as (ClientFile & { previewUrl?: string }) | null)?.previewUrl}
+        fileName={previewFile?.fileName || ''}
       >
         {previewFile && (
           <div className="space-y-4 text-xs">
@@ -1700,7 +1703,7 @@ export const ClientFilesPage: React.FC = () => {
             </div>
           </div>
         )}
-      </Modal>
+      </DocumentViewer>
 
       <Modal
         open={Boolean(renameTarget)}

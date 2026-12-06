@@ -4,9 +4,11 @@ from __future__ import annotations
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from app import workspace
+from app import audit, workspace
+from app.export import documents_xlsx
 from app.api.auth import User, current_user, session_user
 
 router = APIRouter(prefix="/api/workspace", tags=["workspace"])
@@ -15,6 +17,23 @@ router = APIRouter(prefix="/api/workspace", tags=["workspace"])
 @router.get("")
 def snapshot(user: User = Depends(session_user)) -> dict:
     return workspace.snapshot(user)
+
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+@router.get("/documents.xlsx")
+def documents_excel(client_id: str | None = None, user: User = Depends(session_user)) -> Response:
+    """The document register as Excel. Accountant: all clients or one; client: its own visible documents only
+    (the client_id parameter is ignored for a client: the session decides)."""
+    if user.role not in ("accountant", "client"):
+        raise HTTPException(403, "not allowed for your role")
+    scope = user.client_id if user.role == "client" else client_id
+    data = documents_xlsx.build(user.role, scope)
+    audit.write("documents.export_xlsx", actor=user.role, actor_id=user.username, step="export",
+                input_summary=f"scope={scope or 'all'} bytes={len(data)}")
+    name = f"documents_{scope or 'tous_clients'}.xlsx"
+    return Response(data, media_type=XLSX, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 class RecordIn(BaseModel):

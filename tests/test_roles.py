@@ -104,3 +104,25 @@ def test_portal_request_is_always_for_the_logged_in_client(login, monkeypatch, s
     with db.engine().connect() as conn:
         owner = conn.execute(text("SELECT client_id FROM files WHERE id = :f"), {"f": r.json()["file_id"]}).scalar()
     assert owner == "c-bluecoast"
+
+
+@requires_db
+def test_documents_excel_export_is_role_scoped(login):
+    """Accountant gets the register with extracted fields; a client gets its own documents only, no amounts;
+    asking for another client's id changes nothing for a client; admin is refused."""
+    import io
+
+    from openpyxl import load_workbook
+
+    def sheet(c, q=""):
+        r = c.get(f"/api/workspace/documents.xlsx{q}", headers=H)
+        assert r.status_code == 200, r.text
+        assert r.headers["content-type"].startswith("application/vnd.openxmlformats")
+        return [list(row) for row in load_workbook(io.BytesIO(r.content)).active.iter_rows(values_only=True)]
+
+    acc = sheet(login("comptable"))
+    assert acc[0][0] == "Client" and "TTC (TND)" in acc[0]
+    client_rows = sheet(login("bluecoast"), "?client_id=c-nova-olive")
+    assert client_rows[0] == ["Fichier", "Dossier", "Période", "Type", "Statut", "Déposé par", "Date d'import"]
+    assert "Nova Olive" not in str(client_rows) and "TTC" not in str(client_rows)
+    assert login("admin").get("/api/workspace/documents.xlsx", headers=H).status_code == 403
