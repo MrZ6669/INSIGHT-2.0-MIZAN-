@@ -35,16 +35,16 @@ test('portal shows neutral statuses and a banner when the firm waits for the cli
       { id: 'f2', status: 'in_progress', type: 'vat_monthly', created_at: '2026-12-05T09:00:00Z', messages: 0 }])
     : json({ username: 'dar-yasmine', role: 'client', client_name: 'Dar Yasmine', locale: 'fr' })))
   wrap(<PortalHome />)
-  expect(await screen.findByText('Documents demandés')).toBeInTheDocument()
-  expect(screen.getByText('En cours de traitement')).toBeInTheDocument()
+  // each status appears in its figure card and on the file's badge
+  expect(await screen.findAllByText('Documents demandés')).toHaveLength(2)
+  expect(screen.getAllByText('En cours de traitement')).toHaveLength(2)
   expect(screen.getByRole('status')).toHaveTextContent('attend un document')
 })
 
 test('the copilot sends the UI language and shows client examples', async () => {
   localStorage.setItem('mizan.lang', 'en')
   globalThis.fetch = vi.fn(() => json({ action: 'query', answer: 'Your files: 1 in progress, 0 with documents requested, 0 done.' }))
-  wrap(<Copilot role="client" />)
-  fireEvent.click(screen.getByRole('button', { name: /Copilot/ }))
+  wrap(<Copilot role="client" open onClose={() => {}} />)
   fireEvent.click(screen.getByRole('button', { name: 'How are my files going?' }))
   expect(await screen.findByText(/Your files:/)).toBeInTheDocument()
   await waitFor(() => expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toEqual(

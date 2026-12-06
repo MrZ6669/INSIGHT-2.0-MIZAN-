@@ -3,6 +3,8 @@ import { useForm } from 'react-hook-form'
 import { Link } from 'react-router-dom'
 import { useClients, useCreateRequest } from '../api/queries.js'
 import { fmt, useI18n } from '../i18n/index.jsx'
+import { FilePlus2 } from 'lucide-react'
+import { PageHeader } from '../components/ui.jsx'
 
 export default function NewRequest() {
   const { t: all } = useI18n()
@@ -19,7 +21,7 @@ export default function NewRequest() {
 
   return (
     <section className="max-w-2xl">
-      <h1 className="mb-4 text-2xl font-bold">{t.title}</h1>
+      <PageHeader title={t.title} icon={FilePlus2} />
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 rounded-2xl bg-white p-6 shadow-sm">
         <label className="block">
           <span className="text-sm text-slate-600">{t.client}</span>
@@ -50,7 +52,7 @@ export default function NewRequest() {
           <p className="text-sm text-green-800">✓ {t.sent} <Link to={`/dossiers/${create.data.file_id}`} className="underline">{t.open}</Link></p>
         )}
         <button disabled={create.isPending}
-          className="rounded-lg bg-teal-700 px-6 py-3 font-semibold text-white disabled:opacity-50">
+          className="rounded-xl bg-navy shadow-card px-6 py-3 font-semibold text-white disabled:opacity-50">
           {t.submit}
         </button>
       </form>

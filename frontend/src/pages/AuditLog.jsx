@@ -60,9 +60,9 @@ export default function AuditLog() {
   return (
     <section>
       <div className="mb-4 flex items-center gap-4">
-        <h1 className="text-2xl font-bold">{t.title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">{t.title}</h1>
         <button onClick={() => verify.mutate()} disabled={verify.isPending}
-          className="rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white disabled:opacity-50">
+          className="rounded-xl bg-navy shadow-card px-4 py-2 font-semibold text-white disabled:opacity-50">
           {t.verify}
         </button>
         {verify.data && (

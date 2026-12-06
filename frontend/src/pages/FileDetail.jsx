@@ -62,7 +62,7 @@ function Upload({ fileId }) {
       <p className="font-semibold">{t.upload}</p>
       <input type="file" multiple accept=".pdf,.xml,.jpg,.jpeg,.png" onChange={(e) => setFiles([...e.target.files])} />
       <button disabled={!files.length || add.isPending} onClick={() => add.mutate(files)}
-        className="ms-2 rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white disabled:opacity-40">{all.common.send}</button>
+        className="ms-2 rounded-xl bg-navy shadow-card px-4 py-2 font-semibold text-white disabled:opacity-40">{all.common.send}</button>
       {add.isSuccess && <p className="text-green-800">✓ {t.uploadDone}</p>}
       {add.isError && <p role="alert" className="text-red-700">{add.error.message}</p>}
     </div>
@@ -82,7 +82,7 @@ export default function FileDetail() {
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-bold">{f.client_name ?? all.common.unknownClient}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">{f.client_name ?? all.common.unknownClient}</h1>
         <StatusBadge state={f.state} />
         {f.state_reason && <span className="text-sm text-slate-500" dir="auto">{f.state_reason}</span>}
       </header>

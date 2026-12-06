@@ -4,6 +4,8 @@ import {
   useAdminClients, useCreateUser, useMe, useResetPassword, useSetActive, useSystemStatus, useUsers,
 } from '../api/queries.js'
 import { DICTS, LANGS, fmt, useI18n } from '../i18n/index.jsx'
+import { Activity, Users as UsersIcon } from 'lucide-react'
+import { PageHeader } from '../components/ui.jsx'
 
 const input = 'mt-1 w-full rounded-lg border border-slate-300 px-3 py-2'
 const EMPTY = { username: '', password: '', role: 'client', client_id: '', locale: 'fr' }
@@ -49,7 +51,7 @@ function NewUserForm() {
         </select>
       </label>
       <div className="flex items-end gap-3 md:col-span-3">
-        <button disabled={create.isPending} className="rounded-lg bg-teal-700 px-5 py-2 font-semibold text-white disabled:opacity-40">
+        <button disabled={create.isPending} className="rounded-xl bg-navy shadow-card px-5 py-2 font-semibold text-white disabled:opacity-40">
           {a.create}
         </button>
         {create.isSuccess && <span className="text-sm text-green-800">✓ {a.created}</span>}
@@ -75,7 +77,7 @@ function UserRow({ u, self }) {
       <td className="space-y-2 px-3 py-2">
         {!self && (
           <button onClick={() => setActive.mutate({ username: u.username, active: !u.active })} disabled={setActive.isPending}
-            className={`rounded-lg px-3 py-1 text-sm font-medium ${u.active ? 'border border-red-700 text-red-700' : 'bg-teal-700 text-white'}`}>
+            className={`rounded-lg px-3 py-1 text-sm font-medium ${u.active ? 'border border-red-700 text-red-700' : 'bg-navy text-white'}`}>
             {u.active ? a.deactivate : a.activate}
           </button>
         )}
@@ -99,7 +101,7 @@ export function Users() {
   const users = useUsers()
   return (
     <section className="space-y-5">
-      <h1 className="text-2xl font-bold">{a.usersTitle}</h1>
+      <PageHeader title={a.usersTitle} icon={UsersIcon} />
       <p className="rounded-xl bg-slate-100 p-3 text-sm text-slate-700">🔒 {a.separation}</p>
       <NewUserForm />
       {users.isLoading && <p className="text-slate-500">{t.common.loading}</p>}
@@ -135,7 +137,7 @@ export function SystemStatus() {
   ]
   return (
     <section className="max-w-xl space-y-4">
-      <h1 className="text-2xl font-bold">{a.statusTitle}</h1>
+      <PageHeader title={a.statusTitle} icon={Activity} />
       <dl className="divide-y rounded-2xl bg-white shadow-sm">
         {rows.map(([k, v]) => <div key={k} className="flex justify-between gap-4 px-4 py-3"><dt className="text-slate-600">{k}</dt><dd>{v}</dd></div>)}
       </dl>

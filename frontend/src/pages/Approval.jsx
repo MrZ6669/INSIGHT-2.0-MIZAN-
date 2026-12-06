@@ -6,6 +6,8 @@ import { Invoice } from './FileDetail.jsx'
 import Draft from '../components/Draft.jsx'
 import WhyPanel from '../components/WhyPanel.jsx'
 import { useI18n } from '../i18n/index.jsx'
+import { CheckSquare, Mail } from 'lucide-react'
+import { Badge, PageHeader } from '../components/ui.jsx'
 
 export function ApprovalList() {
   const { t: all } = useI18n()
@@ -15,14 +17,18 @@ export function ApprovalList() {
   if (items.isError) return <p role="alert" className="text-red-700">{t.loadError}</p>
   return (
     <section>
-      <h1 className="mb-4 text-2xl font-bold">{t.title}</h1>
+      <PageHeader title={t.title} icon={CheckSquare} />
       {items.data.length === 0 && <p className="text-slate-500">{t.empty}</p>}
       <ul className="space-y-3">
         {items.data.map((i) => (
           <li key={i.id}>
-            <Link to={`/validation/${i.id}`} className="block rounded-xl border border-slate-200 bg-white p-4 hover:border-teal-600">
-              <p className="font-semibold">{i.client_name ?? all.common.unknownClient} — {t.kinds[i.kind] ?? i.kind}</p>
+            <Link to={`/validation/${i.id}`} className="flex items-center gap-4 rounded-xl border border-slate-200/80 bg-white p-4 shadow-card transition hover:border-brand/50 hover:shadow-elevated">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-600/10 text-violet-700"><Mail className="h-5 w-5" aria-hidden="true" /></span>
+              <span className="min-w-0 flex-1">
+              <p className="font-semibold text-ink">{i.client_name ?? all.common.unknownClient} <span className="ms-2 align-middle"><Badge variant="violet">{t.kinds[i.kind] ?? i.kind}</Badge></span></p>
               <p className="truncate text-sm text-slate-600" dir="auto">{i.payload.subject}</p>
+              </span>
+              <span className="text-sm font-semibold text-brand-dark">{t.title && all.file.validate}</span>
             </Link>
           </li>
         ))}
@@ -89,7 +95,7 @@ export function ApprovalView({ item }) {
   return (
     <div className="grid gap-6 lg:grid-cols-3">
       <section className="space-y-4 lg:col-span-2">
-        <h1 className="text-2xl font-bold">{t.kinds[item.kind] ?? item.kind}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">{t.kinds[item.kind] ?? item.kind}</h1>
         <div className="rounded-2xl bg-white p-4 shadow-sm">
           <Draft subject={draft.subject} body={draft.body} editable={pending} onChange={setDraft} />
         </div>
@@ -99,7 +105,7 @@ export function ApprovalView({ item }) {
         {pending && !rejecting && (
           <div className="flex flex-wrap gap-3">
             <button disabled={busy || edited} onClick={() => approve.mutate({ id: item.id }, { onSuccess: done })}
-              className="rounded-lg bg-teal-700 px-5 py-3 font-semibold text-white disabled:opacity-40">
+              className="rounded-xl bg-navy shadow-card px-5 py-3 font-semibold text-white disabled:opacity-40">
               ✓ {t.approve}
             </button>
             <button disabled={busy || !edited} onClick={() => approve.mutate({ id: item.id, ...draft }, { onSuccess: done })}

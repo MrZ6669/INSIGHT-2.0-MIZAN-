@@ -7,6 +7,20 @@ export const en = {
     unknownClient: 'Unknown client', classifying: 'Classifying…', language: 'Language', all: 'All',
     files: '{n} file(s)', writing: 'Writing…', back: '← Back', frenchOnly: 'text available in French',
   },
+  shell: {
+    collapse: 'Collapse the menu', expand: 'Expand the menu', menu: 'Open the menu', close: 'Close',
+    space: { accountant: 'Firm workspace', client: 'Client space', admin: 'Administration' },
+  },
+  hero: {
+    title: 'The accountant decides. The agent prepares everything else.',
+    subtitle: 'Every client request reaches the firm ready to approve: understood, documents checked, invoices read and verified, reply drafted.',
+    points: [
+      'Sensitive data handled by the local model, never in the cloud',
+      'Compliance and fraud alerts with their evidence',
+      'Nothing reaches the client without the accountant’s approval',
+    ],
+    badge: 'INSIGHT 2.0 · Tunisian accounting firms',
+  },
   roles: { client: 'Client', accountant: 'Accountant', admin: 'Administrator' },
   nav: {
     board: 'Dashboard', approvals: 'To approve', clients: 'Clients', notes: 'Internal notes',

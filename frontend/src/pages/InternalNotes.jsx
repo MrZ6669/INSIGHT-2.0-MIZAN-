@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom'
 import { useCloseNote, useNotes } from '../api/queries.js'
 import { fmt, useI18n } from '../i18n/index.jsx'
+import { NotebookPen } from 'lucide-react'
+import { PageHeader } from '../components/ui.jsx'
 
 export function NoteCard({ note }) {
   const t = useI18n().t.notes
@@ -30,7 +32,7 @@ export default function InternalNotes() {
   if (notes.isError) return <p role="alert" className="text-red-700">{t.loadError}</p>
   return (
     <section className="max-w-3xl space-y-4">
-      <h1 className="text-2xl font-bold">{t.title}</h1>
+      <PageHeader title={t.title} icon={NotebookPen} />
       {notes.data.length === 0 && <p className="text-slate-500">{t.empty}</p>}
       {notes.data.map((n) => <NoteCard key={n.id} note={n} />)}
     </section>

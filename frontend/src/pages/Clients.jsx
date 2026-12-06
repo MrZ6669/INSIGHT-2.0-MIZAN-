@@ -2,6 +2,8 @@ import { Link } from 'react-router-dom'
 import { useClients, useEinvoiceAdvice, useLegalBasis } from '../api/queries.js'
 import LegalBasis from '../components/LegalBasis.jsx'
 import { fmt, useI18n } from '../i18n/index.jsx'
+import { Building2 } from 'lucide-react'
+import { PageHeader } from '../components/ui.jsx'
 
 const ITEM_ICON = { ok: '✓', missing: '✗', unknown: '?' }
 const STATUS_CLS = { required: 'bg-red-100 text-red-900', not_required: 'bg-green-100 text-green-900', unsure: 'bg-amber-100 text-amber-900' }
@@ -35,7 +37,7 @@ export function ReadinessCard({ c, legal, canAdvise = true }) {
       {canAdvise && e.status !== 'not_required' && !e.ready && (
         <div>
           <button disabled={advice.isPending} onClick={() => advice.mutate(c.id)}
-            className="rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white disabled:opacity-40">{t.advice}</button>
+            className="rounded-xl bg-navy shadow-card px-4 py-2 font-semibold text-white disabled:opacity-40">{t.advice}</button>
           {advice.isPending && <span className="ms-2 text-sm text-slate-500">{all.common.writing}</span>}
           {advice.isSuccess && <p className="mt-2 text-sm text-green-800">✓ {t.adviceDone} <Link className="underline" to="/validation">{all.file.toApprove}</Link></p>}
           {advice.isError && <p role="alert" className="text-sm text-red-700">{advice.error.message}</p>}
@@ -54,7 +56,7 @@ export default function Clients() {
   if (clients.isError) return <p role="alert" className="text-red-700">{t.loadError}</p>
   return (
     <section>
-      <h1 className="mb-4 text-2xl font-bold">{t.title}</h1>
+      <PageHeader title={t.title} icon={Building2} />
       <div className="grid gap-4 md:grid-cols-3">{clients.data.map((c) => <ReadinessCard key={c.id} c={c} legal={legal.data} />)}</div>
     </section>
   )

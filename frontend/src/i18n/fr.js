@@ -7,6 +7,20 @@ export const fr = {
     unknownClient: 'Client inconnu', classifying: 'Classification en cours…', language: 'Langue', all: 'Tous',
     files: '{n} fichier(s)', writing: 'Rédaction…', back: '← Retour', frenchOnly: 'texte disponible en français',
   },
+  shell: {
+    collapse: 'Réduire le menu', expand: 'Agrandir le menu', menu: 'Ouvrir le menu', close: 'Fermer',
+    space: { accountant: 'Espace cabinet', client: 'Espace client', admin: 'Administration' },
+  },
+  hero: {
+    title: 'Le comptable décide. L’agent prépare tout le reste.',
+    subtitle: 'Chaque demande client arrive au cabinet prête à valider : comprise, documents vérifiés, factures lues et contrôlées, réponse rédigée.',
+    points: [
+      'Données sensibles traitées par le modèle local, jamais dans le cloud',
+      'Alertes de conformité et de fraude avec leurs preuves',
+      'Rien n’est envoyé au client sans la validation du comptable',
+    ],
+    badge: 'INSIGHT 2.0 · cabinets comptables tunisiens',
+  },
   roles: { client: 'Client', accountant: 'Comptable', admin: 'Administrateur' },
   nav: {
     board: 'Tableau de bord', approvals: 'À valider', clients: 'Clients', notes: 'Notes internes',

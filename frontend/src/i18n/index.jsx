@@ -1,6 +1,7 @@
 // Language of the UI: fr, ar (right-to-left) or en. The choice is saved on the user profile when signed
 // in, and in localStorage before sign-in. Components call useI18n() and read labels from `t`.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { Globe } from 'lucide-react'
 import { ar } from './ar.js'
 import { en } from './en.js'
 import { fr } from './fr.js'
@@ -46,9 +47,9 @@ export function LanguageSwitcher({ className = '' }) {
   return (
     <label className={`flex items-center gap-1 text-sm ${className}`}>
       <span className="sr-only">{t.common.language}</span>
-      <span aria-hidden="true">🌐</span>
+      <Globe className="h-4 w-4 text-slate-500" aria-hidden="true" />
       <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label={t.common.language}
-        className="rounded-lg border border-slate-300 bg-white px-2 py-1">
+        className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-sm shadow-card focus:border-brand focus:outline-none">
         {LANGS.map((l) => <option key={l} value={l}>{DICTS[l].langName}</option>)}
       </select>
     </label>

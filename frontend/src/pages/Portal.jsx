@@ -7,6 +7,8 @@ import {
 } from '../api/queries.js'
 import Draft from '../components/Draft.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
+import { CheckCircle2, Clock, FilePlus2, FolderOpen, Hand, Plus, ShieldCheck } from 'lucide-react'
+import { PageHeader, StatCard } from '../components/ui.jsx'
 import { fmt, useI18n } from '../i18n/index.jsx'
 import { ReadinessCard } from './Clients.jsx'
 
@@ -32,14 +34,20 @@ export function PortalHome() {
   const files = usePortalFiles()
   const waiting = files.data?.filter((f) => f.status === 'waiting_for_you') ?? []
   return (
-    <section className="mx-auto max-w-3xl space-y-5">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-bold">{fmt(p.welcome, { name: me.data?.client_name ?? me.data?.username })}</h1>
-        <Link to="/nouvelle-demande" className="ms-auto rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white">
-          + {p.newRequest}
-        </Link>
-      </div>
-      <p className="text-sm text-slate-600">{p.privacy}</p>
+    <section className="mx-auto max-w-4xl space-y-5">
+      <PageHeader title={fmt(p.welcome, { name: me.data?.client_name ?? me.data?.username })} subtitle={p.privacy} icon={FolderOpen}
+        actions={(
+          <Link to="/nouvelle-demande" className="inline-flex items-center gap-2 rounded-xl bg-navy px-4 py-2.5 font-semibold text-white shadow-elevated hover:bg-blue-950">
+            <Plus className="h-4 w-4" aria-hidden="true" /> {p.newRequest}
+          </Link>
+        )} />
+      {files.data && (
+        <div className="grid gap-4 sm:grid-cols-3">
+          {[['in_progress', Clock, 'primary'], ['waiting_for_you', Hand, 'warning'], ['done', CheckCircle2, 'success']].map(([k, Icon, tone]) => (
+            <StatCard key={k} label={p.status[k]} icon={Icon} tone={tone} value={files.data.filter((f) => f.status === k).length} />
+          ))}
+        </div>
+      )}
       {waiting.length > 0 && (
         <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 font-medium text-amber-900">
           ✋ {p.statusHelp.waiting_for_you}
@@ -53,7 +61,7 @@ export function PortalHome() {
         {files.data?.map((f) => (
           <li key={f.id}>
             <Link to={`/dossiers/${f.id}`}
-              className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 hover:border-teal-600">
+              className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200/80 bg-white p-4 shadow-card transition hover:border-brand/50 hover:shadow-elevated">
               <div>
                 <p className="font-semibold">{f.type ? t.types[f.type] : p.file}</p>
                 <p className="text-sm text-slate-500">{fmt(p.created, { date: date(f.created_at, locale) })}</p>
@@ -83,7 +91,7 @@ export function PortalNewRequest() {
   }
   return (
     <section className="mx-auto max-w-2xl">
-      <h1 className="mb-4 text-2xl font-bold">{p.requestTitle}</h1>
+      <PageHeader title={p.requestTitle} icon={FilePlus2} />
       <form onSubmit={submit} className="space-y-4 rounded-2xl bg-white p-6 shadow-sm">
         <label className="block">
           <span className="text-sm text-slate-600">{p.requestText}</span>
@@ -97,7 +105,7 @@ export function PortalNewRequest() {
             <Link to={`/dossiers/${create.data.file_id}`} className="underline">{p.requestOpen}</Link></p>
         )}
         <button disabled={create.isPending || !text.trim()}
-          className="rounded-lg bg-teal-700 px-6 py-3 font-semibold text-white disabled:opacity-50">
+          className="rounded-xl bg-navy shadow-card px-6 py-3 font-semibold text-white disabled:opacity-50">
           {create.isPending ? t.common.loading : t.common.send}
         </button>
         <p className="text-xs text-slate-500">{p.privacy}</p>
@@ -115,7 +123,7 @@ function SendMissing({ fileId }) {
     <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4">
       <FilePicker files={files} setFiles={setFiles} label={p.upload} />
       <button disabled={!files.length || send.isPending} onClick={() => send.mutate(files)}
-        className="rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white disabled:opacity-40">{t.common.send}</button>
+        className="rounded-xl bg-navy shadow-card px-4 py-2 font-semibold text-white disabled:opacity-40">{t.common.send}</button>
       {send.isSuccess && <p className="text-green-800">✓ {p.uploadDone}</p>}
       {send.isError && <p role="alert" className="text-red-700">{send.error.message}</p>}
     </div>
@@ -134,7 +142,7 @@ export function PortalFile() {
     <section className="mx-auto max-w-3xl space-y-5">
       <Link to="/" className="text-sm text-teal-700 underline">{t.common.back}</Link>
       <header className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-bold">{f.type ? t.types[f.type] : p.file}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">{f.type ? t.types[f.type] : p.file}</h1>
         <StatusBadge state={f.status} portal />
       </header>
       <p className="text-slate-600">{p.statusHelp[f.status]}</p>
@@ -170,7 +178,7 @@ export function PortalEinvoice() {
   if (card.isError) return <p role="alert" className="text-red-700">{t.common.error}</p>
   return (
     <section className="mx-auto max-w-xl space-y-4">
-      <h1 className="text-2xl font-bold">{t.portal.einvoiceTitle}</h1>
+      <PageHeader title={t.portal.einvoiceTitle} icon={ShieldCheck} />
       <ReadinessCard c={{ id: 'me', display_name: card.data.client_name, einvoice: card.data.einvoice }}
         legal={legal.data} canAdvise={false} />
     </section>
