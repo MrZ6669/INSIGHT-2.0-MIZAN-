@@ -4,6 +4,7 @@ An AI agent for Tunisian accounting firms. A client request comes in, the agent 
 the documents, extracts and validates them, and drafts a reply. **An accountant approves** before
 anything is sent, and every step goes into a hash-chained audit log.
 All data is fictitious. Full spec: `docs/MASTER_PROMPT.md`. One-page architecture: `docs/architecture.md`.
+Every feature, security control and non-functional requirement, with the how: `docs/FUNCTIONALITIES.md`.
 
 > Status: **Phase 4 (hardening)**. E-mail or form intake → local classification → plan (validated against a
 > tool allow-list) → extraction (TEIF XML, PDF, photo OCR) → validation → red flags with legal basis →
