@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Send, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Paperclip, Send, Sparkles, X } from 'lucide-react';
 import { AI_AGENTS } from '../../data/constants';
-import { api } from '../../api';
+import { api, form } from '../../api';
 import { useApp } from '../../context/AppContext';
 import { AgentBadge } from '../ui/AgentBadge';
 
@@ -13,7 +13,9 @@ interface AICopilotDrawerProps {
 
 export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({ open, onClose }) => {
   const navigate = useNavigate();
-  const { language, kpis, currentUser } = useApp();
+  const { language, kpis, currentUser, clientCompanies, refresh } = useApp();
+  const [files, setFiles] = useState<File[]>([]);
+  const [attachClient, setAttachClient] = useState('');
   const [prompt, setPrompt] = useState('');
   const [log, setLog] = useState<{ who: 'me' | 'bot'; text: string; sources?: string[] }[]>([]);
   const [busy, setBusy] = useState(false);
@@ -40,10 +42,59 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({ open, onClose 
     '/nouvelle-demande': role === 'client' ? '/client/new-request' : '/requests',
   };
 
-  const handleAsk = (e: React.FormEvent) => {
-    e.preventDefault();
-    const message = prompt.trim();
-    if (!message || busy) return;
+  const tr = (fr: string, en: string, ar: string) => (language === 'en' ? en : language === 'ar' ? ar : fr);
+  const examples =
+    role === 'client'
+      ? [
+          tr('Où en est mon dossier ?', 'Where is my file at?', 'أين وصل ملفي؟'),
+          tr('Quels documents dois-je envoyer ?', 'Which documents should I send?', 'ما هي الوثائق التي يجب أن أرسلها؟'),
+          tr('Quelle est ma prochaine échéance fiscale ?', 'What is my next tax deadline?', 'ما هو موعدي الجبائي القادم؟'),
+        ]
+      : [
+          tr('Quels dossiers sont urgents ?', 'Which files are urgent?', 'ما هي الملفات العاجلة؟'),
+          tr('Résume les alertes ouvertes', 'Summarise the open alerts', 'لخص التنبيهات المفتوحة'),
+        ];
+
+  // Attachments: a client's message + files become a request to the firm; an accountant's become a new
+  // request for the chosen client. The agent reads them; nothing is sent to anyone without approval.
+  const sendFiles = (message: string) => {
+    const names = files.map((f) => f.name).join(', ');
+    setLog((l) => [...l, { who: 'me', text: `${message || '📎'}\n📎 ${names}` }]);
+    setBusy(true);
+    const req =
+      role === 'client'
+        ? api('/portal/requests', { method: 'POST', body: form({ text: message || names }, files) })
+        : api('/requests', { method: 'POST', body: form({ text: message || names, client_id: attachClient || null, channel: 'form' }, files) });
+    req
+      .then(() => {
+        setLog((l) => [
+          ...l,
+          {
+            who: 'bot',
+            text: tr(
+              `${files.length} document(s) envoyé(s) au cabinet. L’agent les analyse ; vous suivez la demande dans « Mes demandes ».`,
+              `${files.length} document(s) sent to the firm. The agent is reading them; follow the request in “My requests”.`,
+              `تم إرسال ${files.length} وثيقة إلى المكتب. يقوم الوكيل بتحليلها؛ تابع الطلب في «طلباتي».`
+            ),
+          },
+        ]);
+        setFiles([]);
+        void refresh();
+        navigate(role === 'client' ? '/client/requests' : '/requests');
+      })
+      .catch((err: Error) => setLog((l) => [...l, { who: 'bot', text: err.message }]))
+      .finally(() => setBusy(false));
+  };
+
+  const ask = (text: string) => {
+    const message = text.trim();
+    if (busy) return;
+    if (files.length) {
+      setPrompt('');
+      sendFiles(message);
+      return;
+    }
+    if (!message) return;
     setLog((l) => [...l, { who: 'me', text: message }]);
     setPrompt('');
     setBusy(true);
@@ -57,6 +108,10 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({ open, onClose 
       })
       .catch((err: Error) => setLog((l) => [...l, { who: 'bot', text: err.message }]))
       .finally(() => setBusy(false));
+  };
+  const handleAsk = (e: React.FormEvent) => {
+    e.preventDefault();
+    ask(prompt);
   };
 
   return (
@@ -97,8 +152,16 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({ open, onClose 
           </div>
         </div>
 
+        {log.length === 0 &&
+          examples.map((ex) => (
+            <button key={ex} onClick={() => ask(ex)} dir="auto"
+              className="block w-full rounded-xl border border-slate-200 px-3 py-2 text-start text-xs text-[#0F172A] hover:border-[#3B82F6] hover:bg-[#3B82F6]/5">
+              {ex}
+            </button>
+          ))}
+
         {/* Active Agents Strip */}
-        <div>
+        {role === 'accountant' && <div>
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] mb-2">
             Agents spécialisés actifs
           </p>
@@ -115,7 +178,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({ open, onClose 
               </div>
             ))}
           </div>
-        </div>
+        </div>}
 
         {log.map((m, i) => (
           <div key={i} dir="auto"
@@ -127,7 +190,30 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({ open, onClose 
         {busy && <p className="text-xs text-[#64748B]">…</p>}
       </div>
 
+      {files.length > 0 && (
+        <div className="space-y-2 border-t border-slate-100 bg-[#F8FAFC] px-3 py-2 text-xs text-[#64748B]">
+          <p className="flex items-center gap-2">
+            <Paperclip className="h-3.5 w-3.5" />
+            <span className="flex-1 truncate" dir="ltr">{files.map((f) => f.name).join(', ')}</span>
+            <button type="button" onClick={() => setFiles([])} aria-label="✕" className="hover:text-[#0F172A]">✕</button>
+          </p>
+          {role === 'accountant' && (
+            <select value={attachClient} onChange={(e) => setAttachClient(e.target.value)} aria-label="Client"
+              className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5">
+              <option value="">{tr('Client : à identifier par l’agent', 'Client: let the agent identify it', 'الحريف: يحدده الوكيل')}</option>
+              {clientCompanies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          )}
+        </div>
+      )}
       <form onSubmit={handleAsk} className="border-t border-slate-100 p-3 flex items-center gap-2">
+        <label className="cursor-pointer rounded-lg border border-slate-200 p-2 text-[#64748B] hover:border-[#3B82F6] hover:text-[#172554]"
+          title={tr('Joindre des documents', 'Attach documents', 'إرفاق وثائق')}>
+          <Paperclip className="h-3.5 w-3.5" />
+          <span className="sr-only">{tr('Joindre des documents', 'Attach documents', 'إرفاق وثائق')}</span>
+          <input type="file" multiple accept=".pdf,.xml,.jpg,.jpeg,.png" className="sr-only"
+            onChange={(e) => { setFiles(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
+        </label>
         <input
           type="text"
           value={prompt}
@@ -138,7 +224,8 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({ open, onClose 
         />
         <button
           type="submit"
-          className="rounded-lg bg-[#172554] p-2 text-white hover:bg-[#1E3A8A] transition-colors"
+          disabled={busy}
+          className="rounded-lg bg-[#172554] p-2 disabled:opacity-40 text-white hover:bg-[#1E3A8A] transition-colors"
           aria-label="Envoyer"
         >
           <Send className="h-3.5 w-3.5" />

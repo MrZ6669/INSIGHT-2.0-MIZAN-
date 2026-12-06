@@ -366,10 +366,10 @@ export const Topbar: React.FC<TopbarProps> = ({ onOpenMobileMenu, onOpenCopilot 
 
       {/* Right: AI Copilot, Language Selector, Notifications, Profile */}
       <div className="flex items-center gap-2">
-        {onOpenCopilot && role === 'accountant' && (
+        {onOpenCopilot && (role === 'accountant' || role === 'client') && (
           <button
             onClick={onOpenCopilot}
-            className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-[#7C3AED]/25 bg-[#7C3AED]/8 px-3 py-1.5 text-xs font-semibold text-[#7C3AED] hover:bg-[#7C3AED]/15 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#7C3AED]/25 bg-[#7C3AED]/8 px-3 py-1.5 text-xs font-semibold text-[#7C3AED] hover:bg-[#7C3AED]/15 transition-colors"
           >
             <Sparkles className="h-3.5 w-3.5" />
             <span>{t.topbar.aiAssistant}</span>

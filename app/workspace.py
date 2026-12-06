@@ -94,6 +94,8 @@ REQ_TYPE = {"invoice_to_record": "invoice_processing", "bank_statement": "bank_a
 DOC_CATEGORY = {"purchase_invoice": "invoices", "sales_invoice": "invoices", "bank_statement": "bank_statements",
                 "receipt": "receipts", "withholding_certificate": "tax_documents", "vat_return": "tax_documents"}
 DOC_STATUS = {"present": "analyzed", "pending": "processing", "invalid": "needs_review", "unreadable": "error"}
+# What the client may see: neutral progress only (no "invalid" verdict, no reason).
+CLIENT_DOC_STATUS = {"present": "analyzed", "pending": "processing", "invalid": "processing", "unreadable": "needs_review"}
 ALERT_TYPE = {"duplicate": "duplicate_invoice", "vat": "unexpected_vat", "line": "line_mismatch",
               "iban": "unusual_payment", "amount": "unusual_payment"}
 SEVERITY = {"critical": ("critical", 92), "warning": ("high", 74), "info": ("low", 35)}
@@ -600,7 +602,8 @@ def _managed_doc(d: dict, names: dict, client_view: bool) -> dict:
             "client": d["client_name"] or "", "clientId": d["client_id"], "fileId": d["file_id"],
             "uploadedByRole": "client" if (d.get("uploaded_by") or "client") == "client" else "accountant",
             "uploadDate": _iso(d["created_at"]),
-            "status": "received" if client_view else DOC_STATUS.get(d["status"], "pending"),
+            "status": (CLIENT_DOC_STATUS.get(d["status"], "processing") if client_view
+                       else DOC_STATUS.get(d["status"], "pending")),
             "amountTnd": None if client_view else (tnd(d["ttc_m"]) if d.get("ttc_m") else None),
             "taxId": "" if client_view else _sub(d.get("supplier_tax_id_token"), names),
             "summary": "" if client_view else (d.get("status_reason") or d.get("doc_type") or ""),
@@ -619,7 +622,8 @@ def _client_file(d: dict, client_view: bool) -> dict:
             "monthlyCategory": sub or None, "year": year, "month": month, "fileName": d["filename"] or "",
             "fileType": _file_type(d["filename"]), "fileSize": "", "uploadDate": _iso(d["created_at"]),
             "uploadedBy": s["uploaded_by"], "uploadedByRole": "client" if s["uploaded_by"] == "client" else "accountant",
-            "status": "received" if client_view else DOC_STATUS.get(d["status"], "pending"),
+            "status": (CLIENT_DOC_STATUS.get(d["status"], "processing") if client_view
+                       else DOC_STATUS.get(d["status"], "pending")),
             "amountTnd": None if client_view else (tnd(d["ttc_m"]) if d.get("ttc_m") else None),
             "clientVisible": bool(d["client_visible"]), "fileId": d["file_id"],
             "previewUrl": (f"/api/portal/documents/{d['id']}/preview" if client_view

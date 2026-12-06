@@ -40,3 +40,27 @@ test('signed in: every collection comes from /api/workspace', async () => {
   await waitFor(() => expect(calls).toContain('/api/workspace'));
   expect((await screen.findAllByText(/Demo SARL \(fictitious\)/)).length).toBeGreaterThan(0);
 });
+
+test('client: the Copilot opens and sends attached documents to the firm', async () => {
+  const { fireEvent } = await import('@testing-library/react');
+  const posted: { url: string; body: unknown }[] = [];
+  globalThis.fetch = vi.fn((url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') posted.push({ url, body: init.body });
+    if (url === '/api/auth/me')
+      return json({ username: 'demo', role: 'client', client_id: 'c-1', client_name: 'Demo SARL (fictitious)', locale: 'en' });
+    if (url === '/api/workspace') return json({ role: 'client', clientCompanies: [], notifications: [] });
+    if (url === '/api/portal/requests') return json({ file_id: 'f1', state: 'RECEIVED' }, 201);
+    return json({});
+  }) as unknown as typeof fetch;
+  window.history.pushState({}, '', '/client');
+  render(<App />);
+  fireEvent.click((await screen.findAllByRole('button', { name: /copilot/i }))[0]);
+  expect(await screen.findByText('Where is my file at?')).toBeInTheDocument();
+  const input = document.querySelector('input[type=file][multiple]') as HTMLInputElement;
+  const file = new File(['%PDF'], 'invoice.pdf', { type: 'application/pdf' });
+  fireEvent.change(input, { target: { files: [file] } });
+  fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }));
+  await waitFor(() => expect(posted.some((p) => p.url === '/api/portal/requests' && p.body instanceof FormData)).toBe(true));
+  const fd = posted.find((p) => p.url === '/api/portal/requests')!.body as FormData;
+  expect((fd.get('files') as File).name).toBe('invoice.pdf');
+});

@@ -49,7 +49,9 @@ def test_snapshots_are_scoped_by_role(login):
     assert {x["id"] for x in c["clientCompanies"]} == {"c-dar-yasmine"}
     assert all(r["status"] != "waiting_validation" and r["suggestedResponse"] == "" for r in c["clientRequests"])
     assert c["validations"] == [] and c["anomalies"] == [] and c["activityLogs"] == []
-    assert all(d["status"] == "received" and d["amountTnd"] is None for d in c["documents"])
+    # Neutral progress only: never the "error" verdict or a reason, never an amount.
+    assert all(d["status"] in ("analyzed", "processing", "needs_review") and d["amountTnd"] is None
+               and d["summary"] == "" for d in c["documents"])
     ad = admin.get("/api/workspace").json()
     assert ad["clientRequests"] == [] and ad["documents"] == [] and len(ad["platformActivity"]) == 6
 

@@ -14,7 +14,7 @@ import uuid
 
 from sqlalchemy import text
 
-from app import audit, db, gateway_client
+from app import audit, db, dms, gateway_client
 from app.agent import orchestrator
 from app.api.auth import User
 from app.api.portal import client_status
@@ -29,7 +29,7 @@ ALLOWED = {
                    "query": {"pending_approvals", "needs_human", "open_alerts", "files_by_client"},
                    "prepare": {"einvoice_advice"}},
     "client": {"navigate": {"my_files": "/", "new_request": "/nouvelle-demande", "einvoice": "/facturation-electronique"},
-               "query": {"my_files", "waiting_for_me"}, "prepare": set()},
+               "query": {"my_files", "waiting_for_me", "missing_docs", "next_deadline"}, "prepare": set()},
     "admin": {"navigate": {"users": "/", "audit": "/journal", "status": "/systeme"},
               "query": {"active_users"}, "prepare": set()},
 }
@@ -54,6 +54,10 @@ MESSAGES = {
            "no_source": "Je n'ai pas trouvé de source sur ce sujet.",
            "pending": "{n} message(s) attendent votre validation.", "needs_human": "{n} dossier(s) à vérifier.",
            "alerts": "Alertes ouvertes : {list}.", "none": "aucune", "no_files": "aucun dossier",
+           "missing": "Documents demandés par le cabinet : {list}.", "no_missing": "Aucun document ne vous est demandé pour le moment.",
+           "deadline": "Prochaine échéance : {name}, le {due} (dans {days} jour(s)). Date à confirmer avec votre comptable.",
+           "obligations": {"monthly_declaration": "déclaration mensuelle", "cnss_quarterly": "déclaration CNSS trimestrielle",
+                           "annual_return": "déclaration annuelle"},
            "my_files": "Vos dossiers : {n} en cours, {w} avec documents demandés, {d} terminé(s).",
            "waiting": "{n} dossier(s) attendent un document de votre part.", "users": "{n} compte(s) actif(s).",
            "states": {"in_progress": "en cours", "waiting_for_you": "en attente du client", "done": "terminé(s)"}},
@@ -65,6 +69,10 @@ MESSAGES = {
            "no_source": "I found no source on this topic.",
            "pending": "{n} message(s) are waiting for your approval.", "needs_human": "{n} file(s) to check.",
            "alerts": "Open alerts: {list}.", "none": "none", "no_files": "no file",
+           "missing": "Documents the firm asked you for: {list}.", "no_missing": "No document is requested from you right now.",
+           "deadline": "Next deadline: {name}, on {due} (in {days} day(s)). Date to confirm with your accountant.",
+           "obligations": {"monthly_declaration": "monthly return", "cnss_quarterly": "quarterly CNSS return",
+                           "annual_return": "annual return"},
            "my_files": "Your files: {n} in progress, {w} with documents requested, {d} done.",
            "waiting": "{n} file(s) are waiting for a document from you.", "users": "{n} active account(s).",
            "states": {"in_progress": "in progress", "waiting_for_you": "waiting for the client", "done": "done"}},
@@ -76,6 +84,10 @@ MESSAGES = {
            "no_source": "لم أجد مصدرًا حول هذا الموضوع.",
            "pending": "{n} رسالة في انتظار مصادقتك.", "needs_human": "{n} ملف للتثبت.",
            "alerts": "التنبيهات المفتوحة: {list}.", "none": "لا شيء", "no_files": "لا يوجد ملف",
+           "missing": "الوثائق التي طلبها المكتب: {list}.", "no_missing": "لا توجد وثيقة مطلوبة منك حاليا.",
+           "deadline": "الموعد القادم: {name}، يوم {due} (بعد {days} يوم). التاريخ يؤكده محاسبك.",
+           "obligations": {"monthly_declaration": "التصريح الشهري", "cnss_quarterly": "تصريح CNSS الثلاثي",
+                           "annual_return": "التصريح السنوي"},
            "my_files": "ملفاتك: {n} قيد المعالجة، {w} بوثائق مطلوبة، {d} منتهية.",
            "waiting": "{n} ملف في انتظار وثيقة منك.", "users": "{n} حساب نشط.",
            "states": {"in_progress": "قيد المعالجة", "waiting_for_you": "في انتظار الحريف", "done": "منتهية"}},
@@ -109,6 +121,13 @@ def keyword_route(masked: str, role: str = "accountant") -> CopilotRoute:
         return CopilotRoute(action="none")
     if role == "accountant" and tok and any(w in low for w in ("conseil", "prépare", "prepare", "rédige", "أعد", "حضّر")):
         return CopilotRoute(action="prepare", target="einvoice_advice", client_token=tok)
+    if role == "client":
+        if any(w in low for w in ("échéance", "echeance", "deadline", "déclaration", "declaration", "موعد", "تصريح")):
+            return CopilotRoute(action="query", target="next_deadline")
+        if any(w in low for w in ("document", "pièce", "piece", "manqu", "envoyer", "send", "وثائق", "وثيقة", "ناقص")):
+            return CopilotRoute(action="query", target="missing_docs")
+        if any(w in low for w in ("où en est", "ou en est", "dossier", "where is", "my file", "status", "ملف", "وين")):
+            return CopilotRoute(action="query", target="my_files")
     if any(w in low for w in ("combien", "quels", "liste", "how many", "list", "كم", "قداش")):
         if role == "client":
             target = "waiting_for_me" if any(w in low for w in ("attente", "waiting", "انتظار")) else "my_files"
@@ -135,6 +154,13 @@ def keyword_route(masked: str, role: str = "accountant") -> CopilotRoute:
             if word in low:
                 return CopilotRoute(action="navigate", target=target)
     return CopilotRoute(action="explain", topic=masked[:300])
+
+
+def _routable(route: CopilotRoute, role: str) -> bool:
+    a = ALLOWED[role]
+    return (route.action == "explain" or (route.action == "navigate" and route.target in a["navigate"])
+            or (route.action == "query" and route.target in a["query"])
+            or (route.action == "prepare" and route.target in a["prepare"]))
 
 
 def _allowed_text(role: str) -> str:
@@ -169,6 +195,10 @@ def handle(message: str, user: User, lang: str | None = None) -> dict:
             route, source = router.run("copilot_route", payload), "model"
         except (router.InvalidOutput, router.LocalModelUnavailable):
             route, source = keyword_route(masked, user.role), "keywords"
+        if not _routable(route, user.role):
+            route, source = keyword_route(masked, user.role), "keywords"
+            if not _routable(route, user.role):
+                route, source = CopilotRoute(action="explain", topic=masked), "fallback-explain"
     tok = route.client_token.strip()
     if tok and not tok.startswith("["):
         route = route.model_copy(update={"client_token": f"[{tok.strip('[]')}]"})
@@ -211,6 +241,22 @@ def _query(target: str, client: dict | None, user: User, msg: dict) -> str:
             if target == "waiting_for_me":
                 return msg["waiting"].format(n=counts["waiting_for_you"])
             return msg["my_files"].format(n=counts["in_progress"], w=counts["waiting_for_you"], d=counts["done"])
+        if target == "missing_docs":  # only requests whose reminder was approved and sent reach the client
+            labels = [r[0] for r in conn.execute(text(
+                "SELECT m.label FROM missing_requests m JOIN files f ON f.id = m.file_id"
+                " JOIN outbox o ON o.file_id = m.file_id AND o.kind = 'reminder' AND o.status = 'sent'"
+                " WHERE m.client_id = :c AND f.state <> 'DONE' AND NOT EXISTS"
+                " (SELECT 1 FROM documents d WHERE d.file_id = m.file_id AND d.created_at > o.sent_at)"),
+                {"c": user.client_id})]
+            return msg["missing"].format(list=", ".join(dict.fromkeys(labels))) if labels else msg["no_missing"]
+        if target == "next_deadline":
+            row = conn.execute(text("SELECT * FROM clients WHERE id = :c"), {"c": user.client_id}).mappings().first()
+            obs = dms.obligations(dict(row)) if row else []
+            if not obs:
+                return msg["none"]
+            o = obs[0]
+            return msg["deadline"].format(name=msg["obligations"].get(o["key"], o["key"]), due=o["due"],
+                                          days=o["days_left"])
         if target == "active_users":
             return msg["users"].format(n=conn.execute(text("SELECT COUNT(*) FROM users WHERE active = 1")).scalar())
         if target == "pending_approvals":

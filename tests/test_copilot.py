@@ -72,7 +72,8 @@ def test_model_choice_outside_allow_list_is_refused(gw, monkeypatch, settings_pa
     monkeypatch.setattr(cloud_client, "generate",
                         lambda *a, **kw: ('{"action": "navigate", "target": "http://evil.example", "client_token": "", "topic": ""}', {}))
     out = copilot.handle("emmène-moi ailleurs", ACC)
-    assert out["action"] == "none" and "navigate" not in out
+    # Never followed; the unplaced message falls back to a knowledge-base answer, never to an action.
+    assert out["action"] in ("none", "explain") and "navigate" not in out and "evil" not in str(out)
 
 
 @requires_db
@@ -121,7 +122,9 @@ def test_client_copilot_cannot_use_accountant_actions(gw, monkeypatch, settings_
     monkeypatch.setattr(cloud_client, "generate", lambda *a, **kw: (
         '{"action": "query", "target": "pending_approvals", "client_token": "", "topic": ""}', {}))
     out = copilot.handle("كم رسالة في الانتظار؟", CLIENT)
-    assert out["action"] == "none" and out["answer"].startswith("لا أستطيع")  # refused, answered in Arabic
+    # The accountant query is never run: the question is answered from the client's own files, in Arabic.
+    assert out["action"] == "query" and "في انتظار وثيقة منك" in out["answer"]
+    assert "pending_approvals" not in recent(limit=1)[0]["input_summary"]
 
 
 @requires_db
@@ -131,3 +134,23 @@ def test_client_query_counts_only_own_files(gw, monkeypatch, settings_patch, tmp
         '{"action": "query", "target": "my_files", "client_token": "", "topic": ""}', {}))
     out = copilot.handle("What about my files?", CLIENT, "en")
     assert out["action"] == "query" and out["answer"].startswith("Your files:")
+
+
+def test_client_keyword_routes():
+    assert keyword_route("Quels documents dois-je envoyer ?", "client").target == "missing_docs"
+    assert keyword_route("Quelle est ma prochaine échéance fiscale ?", "client").target == "next_deadline"
+    assert keyword_route("Où en est mon dossier ?", "client").target == "my_files"
+    assert keyword_route("Envoie le virement", "client").action == "none"  # an order, not a question
+
+
+@requires_db
+def test_client_questions_are_answered_not_refused(gw, monkeypatch, settings_patch, tmp_path):
+    settings_patch(llm_cache_dir=tmp_path)
+    # The model returns nothing usable: the keyword router answers, with the client's own data only.
+    monkeypatch.setattr(cloud_client, "generate", lambda *a, **kw: ('{"action": "none"}', {}))
+    monkeypatch.setattr(ollama_client, "chat", lambda *a, **kw: ('{"action": "none"}', {}))
+    fr = User("dar-yasmine", "client", "c-dar-yasmine", "fr")
+    for q in ("Quels documents dois-je envoyer ?", "Quelle est ma prochaine échéance fiscale ?", "Où en est mon dossier ?"):
+        out = copilot.handle(q, fr, "fr")
+        assert out["action"] == "query" and "décision humaine" not in out["answer"], (q, out)
+    assert "Prochaine échéance" in copilot.handle("Quelle est ma prochaine échéance ?", fr, "fr")["answer"]
