@@ -1,37 +1,49 @@
-@import "tailwindcss";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-/* Noto Sans Arabic is self-hosted (bundled from @fontsource, OFL-1.1): no call to a font CDN.
-   Its unicode-range covers Arabic only, so Latin text falls through to the system font. */
-@import "@fontsource/noto-sans-arabic/arabic-400.css";
-@import "@fontsource/noto-sans-arabic/arabic-700.css";
+@layer base {
+  html {
+    font-family: 'Inter', 'Cairo', system-ui, -apple-system, sans-serif;
+    background-color: #F8FAFC;
+    color: #0F172A;
+  }
 
-/* Design system (navy / blue / violet, from the team's "front" mock-up). The old teal accents map to the
-   brand blue so every existing screen follows the new palette. */
-@theme {
-  --color-navy: #172554;
-  --color-brand: #3b82f6;
-  --color-brand-dark: #1d4ed8;
-  --color-violet-brand: #7c3aed;
-  --color-ink: #0f172a;
-  --color-ink-soft: #64748b;
-  --color-teal-50: #eff6ff;
-  --color-teal-600: #2563eb;
-  --color-teal-700: #1d4ed8;
-  --color-teal-800: #172554;
-  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.03);
-  --shadow-elevated: 0 10px 30px -10px rgb(23 37 84 / 0.12), 0 4px 10px -4px rgb(15 23 42 / 0.06);
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
-html { background-color: #f8fafc; color: #0f172a; }
-body { font-family: ui-sans-serif, system-ui, "Segoe UI", Inter, "Noto Sans Arabic", sans-serif; }
-[dir="rtl"] body, .font-arabic { font-family: "Noto Sans Arabic", "Segoe UI", Tahoma, sans-serif; }
-.tabular-nums { font-variant-numeric: tabular-nums; }
+/* Subtle refined scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
 
-/* Existing screens used "rounded-2xl bg-white shadow-sm" cards: give them the new card border. */
-.rounded-2xl.bg-white { border: 1px solid rgb(226 232 240 / 0.8); box-shadow: var(--shadow-card); }
+::-webkit-scrollbar-track {
+  background: transparent;
+}
 
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 9999px;
+}
 
-@keyframes fadeSlideUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.animate-in { animation: fadeSlideUp 0.22s ease-out both; }
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-slide-up {
+  animation: fadeSlideUp 0.22s ease-out forwards;
+}

@@ -1,0 +1,8 @@
+# Default gitleaks rules, plus one narrow allowance: the document-tree folder keys
+# (01_juridique ... 07_correspondances) look like keys to the generic rule but are plain labels.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "document folder keys"
+regexes = ['''0[1-7]_[a-z_]{6,}''']

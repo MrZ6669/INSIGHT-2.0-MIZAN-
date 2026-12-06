@@ -135,11 +135,12 @@ def client_user(user: User = Depends(_role("client"))) -> User:
 
 def _profile(username: str) -> dict:
     with db.engine().connect() as conn:
-        r = conn.execute(text("SELECT u.username, u.role, u.client_id, u.locale, c.display_name FROM users u"
+        r = conn.execute(text("SELECT u.username, u.role, u.client_id, u.locale, c.display_name, u.full_name, u.email"
+                              " FROM users u"
                               " LEFT JOIN clients c ON c.id = u.client_id WHERE u.username = :u"),
                          {"u": username}).mappings().first()
     return {"username": r["username"], "role": r["role"], "client_id": r["client_id"], "locale": r["locale"],
-            "client_name": r["display_name"]}
+            "client_name": r["display_name"], "full_name": r["full_name"], "email": r["email"]}
 
 
 @router.post("/login")

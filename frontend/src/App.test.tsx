@@ -1,0 +1,42 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import { afterEach, expect, test, vi } from 'vitest';
+import { App } from './App';
+
+const json = (data: unknown, status = 200) =>
+  Promise.resolve(new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } }));
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  window.history.pushState({}, '', '/');
+});
+
+test('no session: the sign-in form is shown and nothing comes from mock data', async () => {
+  globalThis.fetch = vi.fn(() => json({ detail: 'not signed in' }, 401)) as typeof fetch;
+  window.history.pushState({}, '', '/');
+  render(<App />);
+  expect(await screen.findByRole('button', { name: /connexion|se connecter|sign in/i })).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(/Sarah Ben Ali|Carthage Distribution/);
+});
+
+test('signed in: every collection comes from /api/workspace', async () => {
+  const snapshot = {
+    role: 'client',
+    clientCompanies: [{ id: 'c-1', name: 'Demo SARL (fictitious)', assignedAccountantId: '', accountantIds: [] }],
+    clientRequests: [], documents: [], missingDocRequests: [], clientMessages: [], clientFolders: [], clientFiles: [],
+    accountingPeriods: [], obligations: [], notifications: [], monthlyFinancial: [], validations: [], anomalies: [],
+    analyzedFiles: [], transactions: [], activityLogs: [], accountingTasks: [], onboardingDocs: [], accountants: [],
+    kpis: { documentsAnalyzed: 0, transactionsReconciled: 0, anomaliesDetected: 0, pendingValidations: 0 },
+  };
+  const calls: string[] = [];
+  globalThis.fetch = vi.fn((url: string) => {
+    calls.push(url);
+    if (url === '/api/auth/me')
+      return json({ username: 'demo', role: 'client', client_id: 'c-1', client_name: 'Demo SARL (fictitious)', locale: 'fr' });
+    if (url === '/api/workspace') return json(snapshot);
+    return json({});
+  }) as unknown as typeof fetch;
+  window.history.pushState({}, '', '/client');
+  render(<App />);
+  await waitFor(() => expect(calls).toContain('/api/workspace'));
+  expect((await screen.findAllByText(/Demo SARL \(fictitious\)/)).length).toBeGreaterThan(0);
+});
