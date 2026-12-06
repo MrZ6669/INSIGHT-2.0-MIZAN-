@@ -2,8 +2,20 @@
 export class ApiError extends Error {
   status: number;
   constructor(status: number, detail: unknown) {
-    super(typeof detail === 'string' ? detail : `Erreur ${status}`);
+    super(ApiError.text(status, detail));
     this.status = status;
+  }
+
+  /** FastAPI sends a string, or for a rejected field a list of {loc, msg}: show the server's own words. */
+  static text(status: number, detail: unknown): string {
+    if (typeof detail === 'string') return detail;
+    if (Array.isArray(detail)) {
+      const msgs = detail
+        .map((d) => String((d as { msg?: string })?.msg ?? '').replace(/^Value error, /, ''))
+        .filter(Boolean);
+      if (msgs.length) return Array.from(new Set(msgs)).join(' · ');
+    }
+    return `Erreur ${status}`;
   }
 }
 

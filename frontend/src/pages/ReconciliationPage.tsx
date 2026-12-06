@@ -323,7 +323,7 @@ export const ReconciliationPage: React.FC = () => {
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="inline-flex items-center gap-1">
-                          {tx.status !== 'matched' && (
+                          {!tx.reviewed && tx.suggestion && (
                             <button
                               onClick={() => handleReconciliationAction(tx.id, 'confirm')}
                               title={t.reconciliation.confirmMatch}
@@ -424,10 +424,49 @@ export const ReconciliationPage: React.FC = () => {
                 </div>
               )}
 
+              {selectedTx.reviewed ? (
+                // Decided: show the decision instead of the buttons; it can be undone, not repeated.
+                <div className="pt-2 space-y-2">
+                  <div
+                    role="status"
+                    className={`flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-semibold ${
+                      selectedTx.decision === 'rejected'
+                        ? 'border-rose-200 bg-rose-50 text-[#DC2626]'
+                        : selectedTx.decision === 'reviewed'
+                        ? 'border-slate-200 bg-slate-100 text-[#475569]'
+                        : 'border-[#16A34A]/30 bg-[#16A34A]/10 text-[#15803D]'
+                    }`}
+                  >
+                    {selectedTx.decision === 'rejected' ? (
+                      <X className="h-4 w-4" />
+                    ) : selectedTx.decision === 'reviewed' ? (
+                      <Eye className="h-4 w-4" />
+                    ) : (
+                      <CheckCircle2 className="h-4 w-4" />
+                    )}
+                    <span>
+                      {selectedTx.decision === 'rejected'
+                        ? 'Suggestion rejetée'
+                        : selectedTx.decision === 'reviewed'
+                        ? 'Marquée comme vérifiée'
+                        : `Rapprochement confirmé${selectedTx.relatedInvoiceNumber ? ` · ${selectedTx.relatedInvoiceNumber}` : ''}`}
+                      {selectedTx.decidedAt ? ` · ${selectedTx.decidedAt.slice(0, 16).replace('T', ' ')}` : ''}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => handleReconciliationAction(selectedTx.id, 'reopen')}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#64748B] hover:bg-slate-50 transition-colors"
+                  >
+                    Annuler la décision
+                  </button>
+                </div>
+              ) : (
               <div className="pt-2 space-y-2">
                 <button
+                  disabled={!selectedTx.suggestion}
+                  title={selectedTx.suggestion ? undefined : 'Aucune facture proposée pour cette ligne'}
                   onClick={() => handleReconciliationAction(selectedTx.id, 'confirm')}
-                  className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#16A34A] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#15803D] transition-colors"
+                  className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#16A34A] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#15803D] disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
                 >
                   <Check className="h-4 w-4" />
                   <span>{t.reconciliation.confirmMatch}</span>
@@ -449,6 +488,7 @@ export const ReconciliationPage: React.FC = () => {
                   </button>
                 </div>
               </div>
+              )}
             </div>
           ) : null}
         </Card>

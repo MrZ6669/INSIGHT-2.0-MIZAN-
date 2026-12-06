@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatPhoneInput, phoneError } from '../../utils/validation';
 import { Building2, Lock, Mail, Phone, Save, ShieldCheck, UserCheck } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Card } from '../../components/ui/Card';
@@ -147,9 +148,12 @@ export const ClientProfilePage: React.FC = () => {
                   type="text"
                   required
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => setPhone(formatPhoneInput(e.target.value))}
+                  inputMode="numeric"
+                  placeholder="+216 XX XXX XXX"
                   className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] py-2 ps-9 pe-3 text-[#0F172A] focus:border-[#3B82F6] focus:bg-white focus:outline-none"
                 />
+                {phoneError(phone, false) && <p className="mt-1 text-[11px] font-medium text-[#DC2626]">{phoneError(phone, false)}</p>}
               </div>
             </div>
           </div>

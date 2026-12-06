@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatPhoneInput, phoneError } from '../../utils/validation';
 import {
   Briefcase,
   CheckCircle2,
@@ -49,7 +50,7 @@ export const ClientOnboardingWizardModal: React.FC<ClientOnboardingWizardModalPr
   const [sector, setSector] = useState('Services & Conseil');
   const [contactPerson, setContactPerson] = useState('');
   const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('+216 71 ');
+  const [phone, setPhone] = useState('+216 ');
   const [address, setAddress] = useState('Rue du Lac Léman, Immeuble Carthage');
   const [city, setCity] = useState('Tunis — Les Berges du Lac');
   const [assignedAccountantId, setAssignedAccountantId] = useState(defaultAccountantId);
@@ -68,7 +69,7 @@ export const ClientOnboardingWizardModal: React.FC<ClientOnboardingWizardModalPr
   });
   const [clientAccountName, setClientAccountName] = useState('');
   const [clientAccountEmail, setClientAccountEmail] = useState('');
-  const [clientAccountPhone, setClientAccountPhone] = useState('+216 98 ');
+  const [clientAccountPhone, setClientAccountPhone] = useState('+216 ');
   const [clientAccountPassword, setClientAccountPassword] = useState('');
 
   const resolvedAccountantId =
@@ -283,9 +284,12 @@ export const ClientOnboardingWizardModal: React.FC<ClientOnboardingWizardModalPr
               <input
                 type="text"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => setPhone(formatPhoneInput(e.target.value))}
+                inputMode="numeric"
+                placeholder="+216 XX XXX XXX"
                 className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-[#0F172A]"
               />
+              {phoneError(phone, false) && <p className="mt-1 text-[11px] font-medium text-[#DC2626]">{phoneError(phone, false)}</p>}
             </div>
             <div>
               <label className="block font-semibold text-[#0F172A] mb-1">Volume mensuel estimé (TND)</label>
@@ -447,9 +451,12 @@ export const ClientOnboardingWizardModal: React.FC<ClientOnboardingWizardModalPr
                 <input
                   type="text"
                   value={clientAccountPhone}
-                  onChange={(e) => setClientAccountPhone(e.target.value)}
+                  onChange={(e) => setClientAccountPhone(formatPhoneInput(e.target.value))}
+                  inputMode="numeric"
+                  placeholder="+216 XX XXX XXX"
                   className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-[#0F172A]"
                 />
+                {phoneError(clientAccountPhone, false) && <p className="mt-1 text-[11px] font-medium text-[#DC2626]">{phoneError(clientAccountPhone, false)}</p>}
               </div>
               <div>
                 <label className="block font-semibold text-[#0F172A] mb-1 flex items-center gap-1">

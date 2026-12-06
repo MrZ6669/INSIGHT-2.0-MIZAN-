@@ -46,6 +46,27 @@ async def csrf_header(request: Request, call_next):
     return await call_next(request)
 
 
+# Browser hardening on every response. The CSP allows only this origin (+ Google Fonts for the UI font,
+# blob:/data: for document previews); inline scripts and plugins are refused, framing by others too.
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+       "font-src 'self' https://fonts.gstatic.com data:; img-src 'self' blob: data:; frame-src 'self' blob:; "
+       "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if request.url.path != "/api/docs":  # Swagger UI (dev aid) loads its own scripts from a CDN
+        response.headers.setdefault("Content-Security-Policy", CSP)
+    if request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")  # no client data left in shared caches
+    return response
+
+
 for r in (auth.router, intake.router, files.router, clients.router, audit_api.router, outbox.router, alerts.router, copilot.router,
           admin_ops.router, admin_users.router, portal.router, dms.router, platform_api.router, workspace.router):
     app.include_router(r)

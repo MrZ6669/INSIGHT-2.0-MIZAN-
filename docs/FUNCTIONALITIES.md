@@ -99,7 +99,9 @@ Each check gives ok/failed plus a short detail. The accountant sees all of them.
 | `NEW_SUPPLIER` | info | Law 2005-96 |
 
 **How:** these are deterministic rules, not model guesses. Each alert shows what was seen and what to do.
-The accountant can acknowledge or dismiss it, and the decision is logged.
+The accountant can put it under investigation, mark it **resolved**, or **dismiss** it. The server keeps the
+exact decision with who decided and when. Once decided, the detail card shows "Résolue par … · date" or
+"Ignorée" instead of the buttons, so the same decision cannot be made twice. Every decision is logged.
 
 ### 3.7 Internal notes (the "suspicion firewall", internal side)
 
@@ -146,6 +148,9 @@ duplicated.
 The accountant imports a bank statement as CSV (`date; label; amount`, or debit/credit columns). The server
 matches each bank line to an extracted invoice of the same client (same amount in millimes, close date,
 direction). Each invoice is used once, and lines the accountant already reviewed are kept as they are.
+The accountant can confirm a suggestion (only if an invoice was proposed), reject it, or mark the line as
+checked. The detail card then shows the decision and its time instead of the buttons, with "Annuler la
+décision" to undo it; the server then matches the line again.
 
 ### 3.13 E-invoicing readiness radar
 
@@ -205,6 +210,9 @@ pipeline.
 | **Sign-in** | Username and password, checked against an **argon2** hash. |
 | **Change my password** | The current password is checked on the server, and the new one must be at least 10 characters. Only the hash is stored, and the change is audited. |
 | **New client account** | No default password exists. The admin sets one, or a random one is generated and shown **once**. |
+| **Self sign-up** (`/signup`, `POST /api/auth/signup`) | A new client company enters its contact name, e-mail, phone, company name, city, username and password, and accepts the data notice. The server creates the company (status `onboarding`) and the account **inactive** (`pending_approval`). No session is opened. Signing in says "pending approval". The admins get a notification, the user list shows "Inscription à valider", and approving opens both the account and the company. A public form never gives access by itself. |
+| **Admin "add user" form** | Username, **password** (with a "Générer" button and a strength bar), name, e-mail, **phone**, role, linked company. Editing can set a new password (left empty = unchanged). Errors show under each field, and the server repeats every check. |
+| **Field rules** (`app/security/inputs.py`, repeated in `frontend/src/utils/validation.ts`) | **Phone:** `+216` followed by **exactly 8 digits**; the field keeps only digits while typing, and the server stores `+216 XX XXX XXX`. **E-mail:** strict format, lower-cased, unique per account. **Names:** letters of any alphabet (accents, Arabic), spaces, apostrophe, hyphen. **Company name:** letters, digits and `. , ' - & ( ) /`. **Username:** `a-z 0-9 . _ -`, 3 to 64. **Password:** 10 to 128 characters, at least one letter and one digit, must not contain the username. Control characters are refused everywhere. A bad value is a 422 with the server's own message, shown in the form. |
 
 ### 3.20 Audit log
 
@@ -267,6 +275,8 @@ All tables use `utf8mb4` (Arabic text). Amounts are `BIGINT` millimes.
 - Role, client link and "active" are re-read from the database on every request.
 - **CSRF:** every state-changing call must carry `X-Requested-With: insight-ui`, or it is refused with 403.
 - Login attempts and password changes are audited, including failures ("blocked").
+- **Brute-force limit:** after 8 wrong passwords for one account from one address in 5 minutes, sign-in answers 429 with a wait time, even with the right password, until the window ends (`app/security/ratelimit.py`).
+- **Sign-up limit:** 5 sign-ups per address per hour. Sign-up never opens a session, and the account stays inactive until an admin approves it.
 
 ### 4.6 Authorisation (who can see what)
 
@@ -274,6 +284,24 @@ All tables use `utf8mb4` (Arabic text). Amounts are `BIGINT` millimes.
 - A client's queries are always filtered by **its own client id from the session**. A `client_id` sent in the URL is ignored for a client.
 - Another client's file answers **404**, so its existence is not revealed.
 - The client portal never shows alerts, notes, drafts, priorities or internal states. `NEEDS_HUMAN` appears as "in progress".
+
+### 4.6b SQL injection and input validation
+
+- **Every query uses bound parameters** (`:name` placeholders in SQLAlchemy `text()`). User input is never concatenated into SQL.
+- The only text built into queries is fixed code: column names from a whitelist (company profile fields), fixed `WHERE` fragments, and config names. None of it comes from a request.
+- **A second layer of strict field rules** (section 3.19): formats, lengths, no control characters.
+- **Proved by tests** (`tests/test_signup_security.py`): `' OR '1'='1' --`, `"; DROP TABLE users; --` and similar inputs in sign-in get a 401 and every table is still there. A name such as `O'Brien` is stored as text, exactly.
+
+### 4.6c Browser security headers
+
+Every response carries:
+- `X-Content-Type-Options: nosniff`
+- `X-Frame-Options: SAMEORIGIN`
+- `Referrer-Policy: same-origin`
+- a `Permissions-Policy` that blocks camera, microphone and geolocation
+- a **Content-Security-Policy**: only this origin, plus Google Fonts for the UI font and `blob:`/`data:` for document previews. Inline scripts, plugins and framing by other sites are refused.
+
+API answers also carry `Cache-Control: no-store`, so client data is never left in a shared cache. Document previews are additionally served with `Content-Security-Policy: sandbox`.
 
 ### 4.7 Prompt-injection defence
 
@@ -345,6 +373,11 @@ means no account.
 | Someone edits the audit log | No UPDATE/DELETE privilege, triggers, hash chain verification |
 | Stolen database dump | Identifiers are tokens; real values sit in the vault, which `app_user` cannot read. Passwords are argon2 hashes |
 | Cross-site request forgery | SameSite=Strict cookie and the required custom header |
+| SQL injection | Bound parameters everywhere, strict field rules, tests with injection strings |
+| Password guessing | 8 failures per account and address in 5 min → 429, plus argon2 hashing |
+| Fake or mass sign-ups | Account inactive until an admin approves it, 5 sign-ups per address per hour, unique e-mail and username |
+| Malformed data (wrong phone, bad e-mail…) | Server-side rules on every form (phone = +216 and 8 digits), clear 422 messages |
+| Clickjacking, content sniffing, injected scripts | X-Frame-Options, nosniff, Content-Security-Policy |
 | Secrets leaked in git | `.env` ignored, gitleaks in pre-commit |
 | The AI invents figures from a blurred photo | Vision reading counts only if a second check agrees, and missing fields stay empty |
 | Admin overreach | No access to client files or approvals. Locked settings cannot be turned off |

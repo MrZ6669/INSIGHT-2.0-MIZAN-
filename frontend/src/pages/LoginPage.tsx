@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Briefcase,
@@ -364,6 +364,13 @@ export const LoginPage: React.FC = () => {
               </button>
             </div>
           </form>
+
+          <p className="mt-4 text-center text-xs text-[#64748B]">
+            Nouvelle entreprise cliente ?{' '}
+            <Link to="/signup" className="font-semibold text-[#3B82F6] hover:underline">
+              Créer un compte
+            </Link>
+          </p>
 
           {/* Role-Based Demo Access Selector */}
           <div className="mt-6 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-3">

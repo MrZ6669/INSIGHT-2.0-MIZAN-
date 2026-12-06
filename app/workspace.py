@@ -105,7 +105,7 @@ CLIENT_DOC_STATUS = {"present": "analyzed", "pending": "processing", "invalid": 
 ALERT_TYPE = {"duplicate": "duplicate_invoice", "vat": "unexpected_vat", "line": "line_mismatch",
               "iban": "unusual_payment", "amount": "unusual_payment"}
 SEVERITY = {"critical": ("critical", 92), "warning": ("high", 74), "info": ("low", 35)}
-ALERT_STATUS = {"open": "open", "acknowledged": "investigating", "dismissed": "dismissed"}
+ALERT_STATUS = {"open": "open", "acknowledged": "investigating", "resolved": "resolved", "dismissed": "dismissed"}
 
 
 def _priority(urgency: str | None, prio: int) -> str:
@@ -153,11 +153,13 @@ def _companies() -> list[dict]:
 
 
 def _users() -> list[dict]:
-    rows = _rows("SELECT u.username, u.role, u.client_id, c.display_name, u.active, u.created_at, u.full_name,"
+    rows = _rows("SELECT u.username, u.role, u.client_id, c.display_name, u.active, u.pending_approval, u.created_at,"
+                 " u.full_name,"
                  " u.email, u.phone, u.last_login_at, u.locale FROM users u LEFT JOIN clients c ON c.id = u.client_id"
                  " ORDER BY FIELD(u.role,'admin','accountant','client'), u.username")
     return [{"id": r["username"], "name": r["full_name"] or r["username"], "email": r["email"] or "",
-             "phone": r["phone"] or "", "role": r["role"], "status": "active" if r["active"] else "suspended",
+             "phone": r["phone"] or "", "role": r["role"],
+             "status": "active" if r["active"] else "pending" if r["pending_approval"] else "suspended",
              "createdAt": _iso(r["created_at"]), "lastLogin": _iso(r["last_login_at"]) or "",
              "clientId": r["client_id"] or None, "companyName": r["display_name"] or None,
              "accountantId": r["username"] if r["role"] == "accountant" else None,
@@ -600,7 +602,8 @@ def _anomaly(a: dict, names: dict) -> dict:
                                                   (LEGAL_BASIS.get(a.get("legal_basis_key") or "", {})
                                                    .get("plain_explanation_fr") or "")] if x),
             "recommendedAction": ANOMALY_TEXT.get(a["code"], ("", "Examiner le document."))[1],
-            "legalBasisKey": a.get("legal_basis_key"), "agent": "detective"}
+            "legalBasisKey": a.get("legal_basis_key"), "agent": "detective",
+            "decidedBy": a.get("decided_by"), "decidedAt": _iso(a.get("decided_at"))}
 
 
 def _validation(o: dict, names: dict, alerts_by_file: dict) -> dict:

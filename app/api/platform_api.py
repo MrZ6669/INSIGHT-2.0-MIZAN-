@@ -10,9 +10,9 @@ from pydantic import BaseModel, Field
 
 from app import platform
 from app.api.auth import User, admin_user, client_user, session_user
+from app.security.inputs import OptCompanyName, OptEmail, OptPersonName, OptPhone
 
 router = APIRouter(prefix="/api", tags=["platform"])
-EMAIL = r"^([^@\s]+@[^@\s]+\.[A-Za-z]{2,})?$"
 
 
 def _422(fn, *a, **kw):  # noqa: ANN001, ANN002, ANN003, ANN202
@@ -49,15 +49,15 @@ def public_settings(_: User = Depends(session_user)) -> dict:
 
 # ---- admin: companies, accountants, settings, permissions
 class CompanyIn(BaseModel):
-    display_name: str | None = Field(default=None, min_length=2, max_length=255)
+    display_name: OptCompanyName = None
     tax_id: str | None = Field(default=None, max_length=40)
     rne_number: str | None = Field(default=None, max_length=40)
     sector: Literal["services", "goods", "mixed"] | None = None
     regime: Literal["reel", "forfait"] | None = None
     city: str | None = Field(default=None, max_length=120)
-    contact_person: str | None = Field(default=None, max_length=150)
-    contact_email: str | None = Field(default=None, max_length=180, pattern=EMAIL)
-    contact_phone: str | None = Field(default=None, max_length=40)
+    contact_person: OptPersonName = None
+    contact_email: OptEmail = None
+    contact_phone: OptPhone = None
     status: Literal["active", "onboarding", "suspended"] | None = None
     preferred_language: Literal["fr", "ar", "en", "darija"] | None = None
     vat_registered: bool | None = None
@@ -111,9 +111,9 @@ def permissions(_: User = Depends(admin_user)) -> dict:
 
 # ---- client: own company profile, contact editable
 class ContactIn(BaseModel):
-    contact_person: str | None = Field(default=None, max_length=150)
-    contact_email: str | None = Field(default=None, max_length=180, pattern=EMAIL)
-    contact_phone: str | None = Field(default=None, max_length=40)
+    contact_person: OptPersonName = None
+    contact_email: OptEmail = None
+    contact_phone: OptPhone = None
 
 
 @router.get("/portal/profile")

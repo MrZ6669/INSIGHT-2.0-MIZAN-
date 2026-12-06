@@ -128,6 +128,8 @@ export interface BankTransaction {
   matchingConfidence: number;
   status: ReconciliationStatus;
   reviewed?: boolean;
+  decision?: 'confirmed' | 'rejected' | 'reviewed'; // what the accountant decided on this line
+  decidedAt?: string;
   suggestion?: {
     invoiceNumber: string;
     supplier: string;
@@ -167,6 +169,8 @@ export interface AnomalyItem {
   aiExplanation: string;
   recommendedAction: string;
   agent: AgentId;
+  decidedBy?: string | null;
+  decidedAt?: string | null;
 }
 
 export type ClientRequestStatus =
@@ -318,7 +322,7 @@ export interface ToastMessage {
    PHASE 2 & SHARED MULTI-ROLE PLATFORM MODELS
    ====================================================== */
 
-export type UserAccountStatus = 'active' | 'suspended';
+export type UserAccountStatus = 'active' | 'suspended' | 'pending'; // pending = self sign-up waiting for the admin
 
 export interface PlatformUser {
   id: string;
@@ -333,6 +337,7 @@ export interface PlatformUser {
   companyName?: string;
   accountantId?: string;
   password?: string;
+  username?: string; // chosen at creation (defaults to one derived from the e-mail)
   initials?: string;
   avatarColor?: string;
   jobTitle?: string;

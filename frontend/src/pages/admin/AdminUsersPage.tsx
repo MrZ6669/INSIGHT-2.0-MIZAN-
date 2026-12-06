@@ -14,6 +14,19 @@ import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
 import type { PlatformUser, UserAccountStatus, UserRole } from '../../types';
+import {
+  emailError,
+  formatPhoneInput,
+  generatePassword,
+  passwordError,
+  passwordStrength,
+  personNameError,
+  phoneError,
+  usernameError,
+} from '../../utils/validation';
+
+const FieldError: React.FC<{ msg?: string }> = ({ msg }) =>
+  msg ? <p className="mt-1 text-[11px] font-medium text-[#DC2626]">{msg}</p> : null;
 
 export const AdminUsersPage: React.FC = () => {
   const {
@@ -39,6 +52,10 @@ export const AdminUsersPage: React.FC = () => {
   const [formPhone, setFormPhone] = useState('+216 ');
   const [formRole, setFormRole] = useState<UserRole>('client');
   const [formClientId, setFormClientId] = useState<string>('');
+  const [formUsername, setFormUsername] = useState('');
+  const [formPassword, setFormPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -58,7 +75,11 @@ export const AdminUsersPage: React.FC = () => {
     setEditingUser(null);
     setFormName('');
     setFormEmail('');
-    setFormPhone('+216 71 ');
+    setFormPhone('+216 ');
+    setFormUsername('');
+    setFormPassword('');
+    setShowPassword(false);
+    setErrors({});
     setFormRole('client');
     setFormClientId(clientCompanies[0]?.id || '');
     setFormOpen(true);
@@ -68,7 +89,11 @@ export const AdminUsersPage: React.FC = () => {
     setEditingUser(u);
     setFormName(u.name);
     setFormEmail(u.email);
-    setFormPhone(u.phone);
+    setFormPhone(u.phone || '+216 ');
+    setFormUsername(u.id);
+    setFormPassword('');
+    setShowPassword(false);
+    setErrors({});
     setFormRole(u.role);
     setFormClientId(u.clientId || clientCompanies[0]?.id || '');
     setFormOpen(true);
@@ -76,6 +101,19 @@ export const AdminUsersPage: React.FC = () => {
 
   const handleSaveUser = (e: React.FormEvent) => {
     e.preventDefault();
+    // Shown early here; the server applies the same rules and is the one that decides.
+    const next: Record<string, string> = {
+      name: personNameError(formName),
+      email: emailError(formEmail),
+      phone: phoneError(formPhone),
+      username: editingUser ? '' : usernameError(formUsername),
+      password: editingUser
+        ? formPassword ? passwordError(formPassword, formUsername) : ''
+        : passwordError(formPassword, formUsername),
+      company: formRole === 'client' && !formClientId ? 'Choisissez l’entreprise cliente' : '',
+    };
+    setErrors(next);
+    if (Object.values(next).some(Boolean)) return;
     const linkedCompany =
       formRole === 'client'
         ? clientCompanies.find((c) => c.id === formClientId)
@@ -89,6 +127,7 @@ export const AdminUsersPage: React.FC = () => {
         role: formRole,
         clientId: linkedCompany?.id,
         companyName: linkedCompany?.name,
+        ...(formPassword ? { password: formPassword } : {}),
       });
     } else {
       createPlatformUser({
@@ -97,6 +136,8 @@ export const AdminUsersPage: React.FC = () => {
         phone: formPhone.trim(),
         role: formRole,
         status: 'active',
+        username: formUsername.trim().toLowerCase(),
+        password: formPassword,
         clientId: linkedCompany?.id,
         companyName: linkedCompany?.name,
       });
@@ -243,8 +284,8 @@ export const AdminUsersPage: React.FC = () => {
                     {user.lastLogin}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
-                    <Badge variant={user.status === 'active' ? 'success' : 'danger'}>
-                      {user.status === 'active' ? 'Actif' : 'Suspendu'}
+                    <Badge variant={user.status === 'active' ? 'success' : user.status === 'pending' ? 'warning' : 'danger'}>
+                      {user.status === 'active' ? 'Actif' : user.status === 'pending' ? 'Inscription à valider' : 'Suspendu'}
                     </Badge>
                   </td>
                   <td className="px-4 py-3 text-end whitespace-nowrap">
@@ -265,7 +306,7 @@ export const AdminUsersPage: React.FC = () => {
                       </button>
                       <button
                         onClick={() => setConfirmToggleUser(user)}
-                        title={user.status === 'active' ? 'Suspendre' : 'Activer'}
+                        title={user.status === 'active' ? 'Suspendre' : user.status === 'pending' ? 'Approuver l’inscription' : 'Activer'}
                         className={`rounded-lg p-1.5 ${
                           user.status === 'active'
                             ? 'text-[#DC2626] hover:bg-rose-50'
@@ -294,7 +335,7 @@ export const AdminUsersPage: React.FC = () => {
         title={editingUser ? `Modifier ${editingUser.name}` : t.adminPages.addUser}
         subtitle="Attribution d’un compte et d’un rôle MIZAN AI"
       >
-        <form onSubmit={handleSaveUser} className="space-y-4 text-xs">
+        <form onSubmit={handleSaveUser} noValidate className="space-y-4 text-xs">
           <div>
             <label className="block font-semibold text-[#0F172A] mb-1">Nom complet</label>
             <input
@@ -303,8 +344,11 @@ export const AdminUsersPage: React.FC = () => {
               value={formName}
               onChange={(e) => setFormName(e.target.value)}
               placeholder="Ex : Prénom Nom"
+              maxLength={150}
+              aria-invalid={Boolean(errors.name)}
               className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-[#0F172A] focus:border-[#3B82F6] focus:bg-white focus:outline-none"
             />
+            <FieldError msg={errors.name} />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -316,18 +360,96 @@ export const AdminUsersPage: React.FC = () => {
                 value={formEmail}
                 onChange={(e) => setFormEmail(e.target.value)}
                 placeholder="nom@entreprise.tn"
+                maxLength={180}
+                aria-invalid={Boolean(errors.email)}
                 className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-[#0F172A] focus:border-[#3B82F6] focus:bg-white focus:outline-none"
               />
+              <FieldError msg={errors.email} />
             </div>
             <div>
               <label className="block font-semibold text-[#0F172A] mb-1">Téléphone</label>
               <input
-                type="text"
+                type="tel"
+                inputMode="numeric"
                 required
                 value={formPhone}
-                onChange={(e) => setFormPhone(e.target.value)}
+                onChange={(e) => setFormPhone(formatPhoneInput(e.target.value))}
+                placeholder="+216 XX XXX XXX"
+                aria-invalid={Boolean(errors.phone)}
                 className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-[#0F172A] focus:border-[#3B82F6] focus:bg-white focus:outline-none"
               />
+              <FieldError msg={errors.phone} />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Identifiant de connexion</label>
+              <input
+                type="text"
+                required={!editingUser}
+                disabled={Boolean(editingUser)}
+                value={formUsername}
+                onChange={(e) => setFormUsername(e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''))}
+                placeholder="ex : prenom.nom"
+                maxLength={64}
+                autoComplete="off"
+                aria-invalid={Boolean(errors.username)}
+                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-[#0F172A] focus:border-[#3B82F6] focus:bg-white focus:outline-none disabled:opacity-60"
+              />
+              <FieldError msg={errors.username} />
+            </div>
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">
+                {editingUser ? 'Nouveau mot de passe (optionnel)' : 'Mot de passe'}
+              </label>
+              <div className="flex gap-1.5">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required={!editingUser}
+                  value={formPassword}
+                  onChange={(e) => setFormPassword(e.target.value)}
+                  placeholder={editingUser ? 'Laisser vide pour garder l’actuel' : '10 caractères, lettre + chiffre'}
+                  maxLength={128}
+                  autoComplete="new-password"
+                  aria-invalid={Boolean(errors.password)}
+                  className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-[#0F172A] focus:border-[#3B82F6] focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFormPassword(generatePassword());
+                    setShowPassword(true);
+                  }}
+                  title="Générer un mot de passe fort"
+                  className="shrink-0 rounded-xl border border-slate-200 px-2.5 font-semibold text-[#172554] hover:bg-slate-50"
+                >
+                  Générer
+                </button>
+              </div>
+              {formPassword && (
+                <div className="mt-1.5 flex items-center gap-2">
+                  <div className="flex flex-1 gap-1">
+                    {[0, 1, 2, 3].map((i) => (
+                      <span
+                        key={i}
+                        className={`h-1 flex-1 rounded-full ${
+                          i < passwordStrength(formPassword)
+                            ? passwordStrength(formPassword) >= 3 ? 'bg-[#16A34A]' : 'bg-amber-400'
+                            : 'bg-slate-200'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <button type="button" onClick={() => setShowPassword((v) => !v)} className="text-[11px] text-[#64748B] hover:underline">
+                    {showPassword ? 'Masquer' : 'Afficher'}
+                  </button>
+                </div>
+              )}
+              <FieldError msg={errors.password} />
+              {!editingUser && (
+                <p className="mt-1 text-[11px] text-[#64748B]">À transmettre à l’utilisateur ; seule une empreinte (argon2) est stockée.</p>
+              )}
             </div>
           </div>
 
@@ -360,6 +482,7 @@ export const AdminUsersPage: React.FC = () => {
                   </option>
                 ))}
               </select>
+              <FieldError msg={errors.company} />
             </div>
           )}
 
@@ -457,7 +580,7 @@ export const AdminUsersPage: React.FC = () => {
                     : 'bg-[#16A34A] hover:bg-[#15803D]'
                 }`}
               >
-                {confirmToggleUser.status === 'active' ? 'Suspendre' : 'Activer'}
+                {confirmToggleUser.status === 'active' ? 'Suspendre' : confirmToggleUser.status === 'pending' ? 'Approuver' : 'Activer'}
               </button>
             </div>
           </div>

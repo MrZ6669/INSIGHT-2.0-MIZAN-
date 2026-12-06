@@ -17,6 +17,7 @@ import {
   AlertOctagon,
   AlertTriangle,
   CheckCircle2,
+  XCircle,
   Download,
   FileText,
   Search,
@@ -437,30 +438,51 @@ export const AnomalyDetectionPage: React.FC = () => {
                 <Download className="h-4 w-4" />
                 <span>{t.anomalies.generateReport}</span>
               </button>
-              {activeSelection.status !== 'resolved' && (
-                <button
-                  onClick={() => updateAnomalyStatus(activeSelection.id, 'resolved')}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#16A34A]/30 bg-[#16A34A]/10 px-4 py-2.5 text-xs font-semibold text-[#15803D] hover:bg-[#16A34A]/15 transition-colors"
+              {activeSelection.status === 'resolved' || activeSelection.status === 'dismissed' ? (
+                // Decided: the buttons become the decision itself (no second click possible).
+                <div
+                  role="status"
+                  className={`flex-1 inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-semibold ${
+                    activeSelection.status === 'resolved'
+                      ? 'border-[#16A34A]/30 bg-[#16A34A]/10 text-[#15803D]'
+                      : 'border-slate-200 bg-slate-100 text-[#475569]'
+                  }`}
                 >
-                  <CheckCircle2 className="h-4 w-4" />
-                  <span>{t.anomalies.markResolved}</span>
-                </button>
-              )}
-              {activeSelection.status === 'open' && (
-                <button
-                  onClick={() => updateAnomalyStatus(activeSelection.id, 'investigating')}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 transition-colors"
-                >
-                  <span>Examiner</span>
-                </button>
-              )}
-              {activeSelection.status !== 'dismissed' && activeSelection.status !== 'resolved' && (
-                <button
-                  onClick={() => updateAnomalyStatus(activeSelection.id, 'dismissed')}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-[#64748B] hover:bg-slate-100 transition-colors"
-                >
-                  <span>Ignorer</span>
-                </button>
+                  {activeSelection.status === 'resolved' ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
+                  <span>
+                    {activeSelection.status === 'resolved' ? 'Résolue' : 'Ignorée'}
+                    {activeSelection.decidedBy ? ` par ${activeSelection.decidedBy}` : ''}
+                    {activeSelection.decidedAt ? ` · ${activeSelection.decidedAt.slice(0, 16).replace('T', ' ')}` : ''}
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <button
+                    onClick={() => updateAnomalyStatus(activeSelection.id, 'resolved')}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#16A34A]/30 bg-[#16A34A]/10 px-4 py-2.5 text-xs font-semibold text-[#15803D] hover:bg-[#16A34A]/15 transition-colors"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    <span>{t.anomalies.markResolved}</span>
+                  </button>
+                  {activeSelection.status === 'investigating' ? (
+                    <span className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-800">
+                      En investigation
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => updateAnomalyStatus(activeSelection.id, 'investigating')}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 transition-colors"
+                    >
+                      <span>Examiner</span>
+                    </button>
+                  )}
+                  <button
+                    onClick={() => updateAnomalyStatus(activeSelection.id, 'dismissed')}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-[#64748B] hover:bg-slate-100 transition-colors"
+                  >
+                    <span>Ignorer</span>
+                  </button>
+                </>
               )}
             </div>
           </Card>

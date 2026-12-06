@@ -37,6 +37,7 @@ import {
   ONBOARDING_DOC_TEMPLATES,
 } from '../data/constants';
 import { computeDocumentTotals, formatInvoiceSeq, roundTnd } from '../utils/invoicing';
+import { generatePassword } from '../utils/validation';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { TranslationDictionary } from '../i18n/translations';
 import type {
@@ -196,7 +197,7 @@ interface AppContextValue {
   handleValidationDecision: (id: string, decision: ValidationStatus, note?: string) => void;
   handleReconciliationAction: (
     txId: string,
-    action: 'confirm' | 'reject' | 'review'
+    action: 'confirm' | 'reject' | 'review' | 'reopen'
   ) => void;
   updateAnomalyStatus: (id: string, status: AnomalyStatus) => void;
   markAllNotificationsRead: () => void;
@@ -667,10 +668,18 @@ export const AppProvider: React.FC<{
 
   const handleReconciliationAction = (
     txId: string,
-    action: 'confirm' | 'reject' | 'review'
+    action: 'confirm' | 'reject' | 'review' | 'reopen'
   ) => {
     const target = transactions.find((tx) => tx.id === txId);
     if (!target) return;
+    if (action === 'reopen') {
+      // Undo the decision: the server matches the line again on the next snapshot.
+      setTransactions((prev) =>
+        prev.map((tx) => (tx.id === txId ? { ...tx, reviewed: false, decision: undefined, decidedAt: undefined } : tx))
+      );
+      addToast({ type: 'info', title: 'Décision annulée', description: target.description });
+      return;
+    }
 
     setTransactions((prev) =>
       prev.map((tx) => {
@@ -682,6 +691,8 @@ export const AppProvider: React.FC<{
             relatedInvoiceNumber: tx.suggestion?.invoiceNumber || tx.relatedInvoiceNumber,
             matchingConfidence: 99,
             reviewed: true,
+            decision: 'confirmed',
+            decidedAt: new Date().toISOString(),
           };
         }
         if (action === 'reject') {
@@ -689,11 +700,14 @@ export const AppProvider: React.FC<{
             ...tx,
             status: 'unmatched',
             relatedInvoiceNumber: undefined,
+            relatedInvoiceId: undefined,
             matchingConfidence: 0,
             reviewed: true,
+            decision: 'rejected',
+            decidedAt: new Date().toISOString(),
           };
         }
-        return { ...tx, reviewed: true };
+        return { ...tx, reviewed: true, decision: 'reviewed', decidedAt: new Date().toISOString() };
       })
     );
 
@@ -1730,6 +1744,7 @@ export const AppProvider: React.FC<{
       messageReceived: [`Nouveau message du cabinet : ${s('subject')}`, `New message from the firm: ${s('subject')}`, `رسالة جديدة من المكتب: ${s('subject')}`],
       documentRequested: [`Document demandé : ${s('subject')}`, `Document requested: ${s('subject')}`, `وثيقة مطلوبة: ${s('subject')}`],
       clientsAssigned: [`${s('n')} client(s) vous sont attribués`, `${s('n')} client(s) assigned to you`, `تم إسناد ${s('n')} حريف إليك`],
+      signupPending: [`Nouvelle inscription à valider : ${s('company')} (${s('user')})`, `New sign-up to approve: ${s('company')} (${s('user')})`, `تسجيل جديد للموافقة: ${s('company')} (${s('user')})`],
       settingsChanged: [`Paramètres modifiés par ${s('by')}`, `Settings changed by ${s('by')}`, `غيّر ${s('by')} الإعدادات`],
     };
     const row = L[n.kind] || [n.kind, n.kind, n.kind];
@@ -1754,6 +1769,7 @@ export const AppProvider: React.FC<{
   // card back. mutationSeq drops any snapshot whose request started before the latest action.
   const decidedLocally = useRef(new Map<string, ValidationStatus>());
   const mutationSeq = useRef(0);
+  const pendingWrites = useRef(0); // record saves still in flight: a snapshot now would undo them on screen
 
   const ROUTES: Record<string, Record<string, string>> = {
     accountant: { '/a-valider': '/validation', '/dossiers-clients': '/client-files', '/calendrier': '/calendar' },
@@ -1838,7 +1854,7 @@ export const AppProvider: React.FC<{
     const seq = mutationSeq.current;
     try {
       const snap = await api('/workspace');
-      if (seq !== mutationSeq.current) return; // stale: an action happened meanwhile, its own refresh follows
+      if (seq !== mutationSeq.current || pendingWrites.current > 0) return; // stale: the next refresh applies
       applySnapshot(snap);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) setCurrentUser(null);
@@ -1894,7 +1910,13 @@ export const AppProvider: React.FC<{
       const json = JSON.stringify(item);
       next.set(id, json);
       if (prev.get(id) !== json) {
-        api(`/workspace/records/${kind}`, { method: 'PUT', body: { data: { ...item, id } } }).catch((e) => fail(e, 'Enregistrement refusé'));
+        mutationSeq.current += 1;
+        pendingWrites.current += 1;
+        api(`/workspace/records/${kind}`, { method: 'PUT', body: { data: { ...item, id } } })
+          .catch((e) => fail(e, 'Enregistrement refusé'))
+          .finally(() => {
+            pendingWrites.current -= 1;
+          });
       }
     }
     for (const id of prev.keys()) {
@@ -2039,19 +2061,18 @@ export const AppProvider: React.FC<{
     },
     updateAnomalyStatus: (id: string, status: AnomalyStatus) => {
       setAnomalies((prev) => prev.map((a) => (a.id === id ? { ...a, status } : a)));
-      const s = status === 'dismissed' ? 'dismissed' : 'acknowledged';
+      // The server keeps the exact decision: resolved, dismissed, or acknowledged (= under investigation).
+      const s = status === 'investigating' ? 'acknowledged' : status === 'open' ? 'acknowledged' : status;
       run(api(`/alerts/${id}/decision`, { method: 'POST', body: { status: s } }));
     },
     createPlatformUser: (u: Omit<PlatformUser, 'id' | 'createdAt' | 'lastLogin'>) => {
-      if (!u.password || u.password.length < 10) {
-        addToast({ type: 'error', title: 'Mot de passe trop court', description: '10 caractères minimum.' });
-        return;
-      }
+      // The server checks every field again (phone +216 and 8 digits, e-mail, name, password strength).
+      const username = (u.username || usernameFrom(u.email, u.name)).trim().toLowerCase();
       run(
         api('/admin/users', {
           method: 'POST',
           body: {
-            username: usernameFrom(u.email, u.name),
+            username,
             password: u.password,
             role: u.role,
             client_id: u.role === 'client' ? u.clientId : null,
@@ -2061,7 +2082,7 @@ export const AppProvider: React.FC<{
             phone: u.phone || null,
           },
         }),
-        `Compte créé : ${usernameFrom(u.email, u.name)}`
+        `Compte créé : ${username}`
       );
     },
     updatePlatformUser: (id: string, patch: Partial<PlatformUser>) => {
@@ -2077,7 +2098,7 @@ export const AppProvider: React.FC<{
     toggleUserStatus: (id: string, next: UserAccountStatus) =>
       run(api(`/admin/users/${id}/active`, { method: 'POST', body: { active: next === 'active' } }), 'Statut mis à jour'),
     createAccountant: (acc: Omit<AccountantProfile, 'id'>) => {
-      const password = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+      const password = generatePassword();
       const username = usernameFrom(acc.email, acc.name);
       api('/admin/users', {
         method: 'POST',
@@ -2236,7 +2257,7 @@ export const AppProvider: React.FC<{
             // No default password anywhere: the admin's choice, or a random one shown once. Only its hash is stored.
             const generated = !(acc.password && acc.password.length >= 10);
             const password = generated
-              ? Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('')
+              ? generatePassword()
               : acc.password;
             const username = usernameFrom(acc.email, acc.name);
             await api('/admin/users', {

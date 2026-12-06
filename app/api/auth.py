@@ -22,6 +22,8 @@ from sqlalchemy import text
 
 from app import audit, config, db
 from app.models import LoginIn
+from app.security import ratelimit
+from app.security.inputs import CompanyName, Email, Password, PersonName, Phone, Username
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 COOKIE = "insight_session"
@@ -143,25 +145,94 @@ def _profile(username: str) -> dict:
             "client_name": r["display_name"], "full_name": r["full_name"], "email": r["email"]}
 
 
+def _ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
 @router.post("/login")
-def login(body: LoginIn, response: Response) -> dict:
+def login(body: LoginIn, request: Request, response: Response) -> dict:
+    key = f"{_ip(request)}|{body.username[:64].lower()}"
+    wait = ratelimit.blocked("login_failed", key)
+    if wait:  # password guessing: too many failures for this account from this address
+        audit.write("auth.login", actor="accountant", actor_id=body.username[:64], step="auth", result="blocked",
+                    reason="too many failed attempts")
+        raise HTTPException(429, f"Trop de tentatives. Réessayez dans {wait // 60 + 1} min.",
+                            headers={"Retry-After": str(wait)})
     with db.engine().connect() as conn:
-        row = conn.execute(text("SELECT password_hash, role FROM users WHERE username = :u AND active = 1"),
+        row = conn.execute(text("SELECT password_hash, role, active, pending_approval FROM users WHERE username = :u"),
                            {"u": body.username}).first()
     try:
         ok = row is not None and _hasher.verify(row[0], body.password)
     except VerificationError:
         ok = False
-    actor = row[1] if ok and row[1] in ("client", "admin") else "accountant"
+    pending = ok and not row[2] and bool(row[3])
+    ok = ok and bool(row[2])
+    actor = row[1] if row is not None and row[1] in ("client", "admin") else "accountant"
     audit.write("auth.login", actor=actor, actor_id=body.username[:64], step="auth",
-                result="ok" if ok else "blocked", reason=None if ok else "bad credentials")
+                result="ok" if ok else "blocked",
+                reason=None if ok else "account pending approval" if pending else "bad credentials")
+    if pending:  # right password, not approved yet: say so (the password proves it is the owner asking)
+        raise HTTPException(403, "Compte en attente de validation par l'administrateur")
     if not ok:
+        ratelimit.hit("login_failed", key)
         raise HTTPException(401, "Identifiant ou mot de passe incorrect")
+    ratelimit.clear("login_failed", key)
     with db.engine().begin() as conn:
         conn.execute(text("UPDATE users SET last_login_at = UTC_TIMESTAMP(6) WHERE username = :u"), {"u": body.username})
     response.set_cookie(COOKIE, _serializer().dumps({"u": body.username}), max_age=MAX_AGE,
                         httponly=True, samesite="strict", secure=False, path="/")
     return _profile(body.username)
+
+
+class SignupIn(BaseModel):
+    """A new client company registers. Every field is checked on the server (app/security/inputs.py)."""
+    full_name: PersonName
+    email: Email
+    phone: Phone
+    company_name: CompanyName
+    city: str | None = Field(default=None, max_length=120, pattern=r"^[^\x00-\x1f<>]*$")
+    username: Username
+    password: Password
+    locale: Literal["fr", "ar", "en"] = "fr"
+
+
+@router.post("/signup", status_code=201)
+def signup(body: SignupIn, request: Request) -> dict:
+    """Self sign-up for a client company. The account is created INACTIVE (pending_approval) with its company
+    in 'onboarding'; an admin approves it in "Utilisateurs". No session is opened here."""
+    ip = _ip(request)
+    wait = ratelimit.blocked("signup", ip)
+    if wait:
+        audit.write("auth.signup", actor="client", actor_id=body.username, step="auth", result="blocked",
+                    reason="too many sign-ups from this address")
+        raise HTTPException(429, f"Trop d'inscriptions. Réessayez dans {wait // 60 + 1} min.",
+                            headers={"Retry-After": str(wait)})
+    if body.password.lower() == body.username or body.username in body.password.lower():
+        raise HTTPException(422, "Le mot de passe ne doit pas contenir l'identifiant")
+    from app import platform  # local import: platform imports this module
+    with db.engine().connect() as conn:
+        if conn.execute(text("SELECT 1 FROM users WHERE username = :u"), {"u": body.username}).first():
+            raise HTTPException(409, "Cet identifiant est déjà utilisé")
+        if conn.execute(text("SELECT 1 FROM users WHERE email = :e"), {"e": body.email}).first():
+            raise HTTPException(409, "Un compte existe déjà avec cet e-mail")
+    ratelimit.hit("signup", ip)
+    try:
+        company = platform.create_company({"display_name": body.company_name, "city": body.city or None,
+                                           "contact_person": body.full_name, "contact_email": body.email,
+                                           "contact_phone": body.phone, "status": "onboarding",
+                                           "preferred_language": body.locale}, f"signup:{body.username}")
+    except platform.SettingsError as exc:
+        raise HTTPException(409, "Cette entreprise est déjà enregistrée : contactez le cabinet") from exc
+    create_user(body.username, body.password, "client", company["id"], body.locale)
+    with db.engine().begin() as conn:
+        conn.execute(text("UPDATE users SET active = 0, pending_approval = 1, full_name = :n, email = :e,"
+                          " phone = :p WHERE username = :u"),
+                     {"n": body.full_name, "e": body.email, "p": body.phone, "u": body.username})
+    audit.write("auth.signup", actor="client", actor_id=body.username, step="auth",
+                input_summary=f"client={company['id']} pending approval")
+    platform.notify_role("admin", "signupPending", {"user": body.username, "company": body.company_name},
+                         "/admin/users")
+    return {"status": "pending", "username": body.username}
 
 
 @router.post("/logout")
@@ -178,7 +249,7 @@ def me(user: User = Depends(session_user)) -> dict:
 
 class PasswordIn(BaseModel):
     current: str = Field(min_length=1, max_length=200)
-    new: str = Field(min_length=10, max_length=200)
+    new: Password
 
 
 @router.post("/me/password")

@@ -10,25 +10,27 @@ from sqlalchemy import text
 from app import audit, config, db, gateway_client
 from app.api.auth import User, admin_user, create_user, hash_password
 from app.llm import cloud_client, ollama_client
+from app.security.inputs import OptEmail, OptPersonName, OptPhone, Password, Username
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 
 class NewUser(BaseModel):
-    username: str = Field(min_length=3, max_length=64, pattern=r"^[a-z0-9._-]+$")
-    password: str = Field(min_length=10, max_length=256)
+    """Every field checked on the server (app/security/inputs.py): phone = +216 and 8 digits, etc."""
+    username: Username
+    password: Password
     role: Literal["client", "accountant", "admin"]
-    client_id: str | None = Field(default=None, max_length=36)
+    client_id: str | None = Field(default=None, max_length=36, pattern=r"^[A-Za-z0-9_-]*$")
     locale: Literal["fr", "ar", "en"] = "fr"
-    full_name: str | None = Field(default=None, max_length=150)
-    email: str | None = Field(default=None, max_length=180, pattern=r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
-    phone: str | None = Field(default=None, max_length=40)
+    full_name: OptPersonName = None
+    email: OptEmail = None
+    phone: OptPhone = None
 
 
 class ProfileIn(BaseModel):
-    full_name: str | None = Field(default=None, max_length=150)
-    email: str | None = Field(default=None, max_length=180, pattern=r"^([^@\s]+@[^@\s]+\.[A-Za-z]{2,})?$")
-    phone: str | None = Field(default=None, max_length=40)
+    full_name: OptPersonName = None
+    email: OptEmail = None
+    phone: OptPhone = None
     locale: Literal["fr", "ar", "en"] | None = None
 
 
@@ -37,16 +39,16 @@ class ActiveIn(BaseModel):
 
 
 class PasswordIn(BaseModel):
-    password: str = Field(min_length=10, max_length=256)
+    password: Password
 
 
 @router.get("/users")
 def list_users(_: User = Depends(admin_user)) -> list[dict]:
     with db.engine().connect() as conn:
         rows = conn.execute(text("SELECT u.username, u.role, u.client_id, c.display_name AS client_name, u.locale,"
-                                 " u.active, u.created_at, u.full_name, u.email, u.phone, u.last_login_at FROM users u LEFT JOIN clients c ON c.id = u.client_id"
+                                 " u.active, u.pending_approval, u.created_at, u.full_name, u.email, u.phone, u.last_login_at FROM users u LEFT JOIN clients c ON c.id = u.client_id"
                                  " ORDER BY FIELD(u.role, 'admin', 'accountant', 'client'), u.username")).mappings()
-        return [{**dict(r), "active": bool(r["active"]), "created_at": r["created_at"].isoformat() + "Z",
+        return [{**dict(r), "active": bool(r["active"]), "pending_approval": bool(r["pending_approval"]), "created_at": r["created_at"].isoformat() + "Z",
                  "last_login_at": r["last_login_at"] and r["last_login_at"].isoformat() + "Z"} for r in rows]
 
 
@@ -60,6 +62,10 @@ def list_clients(_: User = Depends(admin_user)) -> list[dict]:
 
 @router.post("/users", status_code=201)
 def add_user(body: NewUser, admin: User = Depends(admin_user)) -> dict:
+    if body.email:
+        with db.engine().connect() as conn:
+            if conn.execute(text("SELECT 1 FROM users WHERE email = :e"), {"e": body.email}).first():
+                raise HTTPException(409, "Un compte existe déjà avec cet e-mail")
     try:
         create_user(body.username, body.password, body.role, body.client_id or None, body.locale)
     except ValueError as exc:
@@ -85,8 +91,14 @@ def _update(username: str, sql: str, params: dict, action: str, admin: User, sum
 def set_active(username: str, body: ActiveIn, admin: User = Depends(admin_user)) -> dict:
     if username == admin.username and not body.active:
         raise HTTPException(409, "you cannot deactivate your own account")
-    return _update(username, "UPDATE users SET active = :a WHERE username = :u", {"a": int(body.active)},
-                   "user.activated" if body.active else "user.deactivated", admin, f"active={body.active}")
+    if body.active:  # approving a sign-up also opens its company (onboarding -> active)
+        with db.engine().begin() as conn:
+            conn.execute(text("UPDATE clients c JOIN users u ON u.client_id = c.id SET c.status = 'active'"
+                              " WHERE u.username = :u AND u.pending_approval = 1 AND c.status = 'onboarding'"),
+                         {"u": username})
+    return _update(username, "UPDATE users SET active = :a, pending_approval = 0 WHERE username = :u",
+                   {"a": int(body.active)}, "user.activated" if body.active else "user.deactivated", admin,
+                   f"active={body.active}")
 
 
 @router.post("/users/{username}/password")

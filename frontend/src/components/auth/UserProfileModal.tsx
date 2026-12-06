@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatPhoneInput, phoneError } from '../../utils/validation';
 import { KeyRound, Mail, Phone, ShieldCheck, User, Briefcase, CheckCircle2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Modal } from '../ui/Modal';
@@ -188,10 +189,12 @@ const UserProfileModalContent: React.FC<{ onClose: () => void }> = ({ onClose })
                 <input
                   type="text"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+216 ..."
+                  onChange={(e) => setPhone(formatPhoneInput(e.target.value))}
+                  inputMode="numeric"
+                  placeholder="+216 XX XXX XXX"
                   className="w-full rounded-xl border border-slate-200 bg-white py-2 pe-3 ps-8 text-xs text-[#0F172A] focus:border-[#3B82F6] focus:outline-none"
                 />
+                {phoneError(phone, false) && <p className="mt-1 text-[11px] font-medium text-[#DC2626]">{phoneError(phone, false)}</p>}
               </div>
             </div>
           </div>

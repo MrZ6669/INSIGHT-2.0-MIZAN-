@@ -56,3 +56,11 @@ def settings_patch(monkeypatch):
     def _patch(**kw):
         monkeypatch.setattr(config, "settings", dataclasses.replace(config.settings, **kw))
     return _patch
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rate_limits():
+    """Login/sign-up limits are per process: each test starts with a clean slate."""
+    from app.security import ratelimit
+    ratelimit.clear()
+    yield

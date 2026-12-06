@@ -17,7 +17,7 @@ LEGAL = rules.load("legal_basis.json")["entries"]
 
 
 class AlertDecision(BaseModel):
-    status: Literal["acknowledged", "dismissed"]
+    status: Literal["acknowledged", "resolved", "dismissed"]  # acknowledged = under investigation
 
 
 def _now() -> datetime:
