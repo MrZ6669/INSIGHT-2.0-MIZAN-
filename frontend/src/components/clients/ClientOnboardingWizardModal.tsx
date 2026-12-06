@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { formatPhoneInput, phoneError } from '../../utils/validation';
+import { formatPhoneInput, passwordError, phoneError } from '../../utils/validation';
+import { PasswordField } from '../ui/PasswordField';
 import {
   Briefcase,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  KeyRound,
   Lock,
   Upload,
 } from 'lucide-react';
@@ -100,6 +100,11 @@ export const ClientOnboardingWizardModal: React.FC<ClientOnboardingWizardModalPr
       setWizardStep(4);
       return;
     }
+    if (clientAccountPassword && passwordError(clientAccountPassword)) {
+      addToast({ type: 'error', title: passwordError(clientAccountPassword) });
+      setWizardStep(4);
+      return;
+    }
     onboardNewClientCompany({
       company: {
         name: name.trim(),
@@ -122,7 +127,7 @@ export const ClientOnboardingWizardModal: React.FC<ClientOnboardingWizardModalPr
         name: (clientAccountName || contactPerson || name).trim(),
         email: resolvedEmail,
         phone: (clientAccountPhone || phone).trim(),
-        password: clientAccountPassword.trim(), // empty: the app generates one and shows it once
+        password: clientAccountPassword, // empty: the app generates one and shows it once
       },
     });
     resetAndClose();
@@ -458,18 +463,13 @@ export const ClientOnboardingWizardModal: React.FC<ClientOnboardingWizardModalPr
                 />
                 {phoneError(clientAccountPhone, false) && <p className="mt-1 text-[11px] font-medium text-[#DC2626]">{phoneError(clientAccountPhone, false)}</p>}
               </div>
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1 flex items-center gap-1">
-                  <KeyRound className="h-3.5 w-3.5 text-[#3B82F6]" /> Mot de passe initial (10 caractères min., vide = généré)
-                </label>
-                <input
-                  type="text"
-                  value={clientAccountPassword}
-                  autoComplete="new-password"
-                  onChange={(e) => setClientAccountPassword(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 font-mono text-[#0F172A]"
-                />
-              </div>
+              <PasswordField
+                label="Mot de passe initial du client"
+                value={clientAccountPassword}
+                onChange={setClientAccountPassword}
+                placeholder="Vide = généré et affiché une fois"
+                error={clientAccountPassword ? passwordError(clientAccountPassword) : ''}
+              />
             </div>
             <div>
               <label className="block font-semibold text-[#0F172A] mb-1">Statut initial du dossier</label>

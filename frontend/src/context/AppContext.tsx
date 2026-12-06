@@ -2010,8 +2010,9 @@ export const AppProvider: React.FC<{
     toggleUserStatus: (id: string, next: UserAccountStatus) =>
       run(api(`/admin/users/${id}/active`, { method: 'POST', body: { active: next === 'active' } }), 'Statut mis à jour'),
     createAccountant: (acc: Omit<AccountantProfile, 'id'>) => {
-      const password = generatePassword();
-      const username = usernameFrom(acc.email, acc.name);
+      const chosen = Boolean(acc.password);
+      const password = acc.password || generatePassword();
+      const username = (acc.username || usernameFrom(acc.email, acc.name)).trim().toLowerCase();
       api('/admin/users', {
         method: 'POST',
         body: { username, password, role: 'accountant', locale: langRef.current, full_name: acc.name, email: acc.email || null, phone: acc.phone || null },
@@ -2022,7 +2023,8 @@ export const AppProvider: React.FC<{
             : null
         )
         .then(() => {
-          addToast({ type: 'success', title: `Comptable créé : ${username}`, description: `Mot de passe initial : ${password}` });
+          addToast({ type: 'success', title: `Comptable créé : ${username}`,
+            description: chosen ? 'Mot de passe défini par l’administrateur.' : `Mot de passe initial : ${password}` });
           return refresh();
         })
         .catch((e) => fail(e));
@@ -2033,6 +2035,7 @@ export const AppProvider: React.FC<{
       );
       const calls: Promise<unknown>[] = [];
       if (Object.keys(body).length) calls.push(api(`/admin/users/${id}`, { method: 'PUT', body }));
+      if (patch.password) calls.push(api(`/admin/users/${id}/password`, { method: 'POST', body: { password: patch.password } }));
       if (patch.assignedClientIds) calls.push(api(`/admin/accountants/${id}/clients`, { method: 'PUT', body: { client_ids: patch.assignedClientIds } }));
       if (patch.status) calls.push(api(`/admin/users/${id}/active`, { method: 'POST', body: { active: patch.status !== 'inactive' } }));
       run(Promise.all(calls), 'Comptable mis à jour');

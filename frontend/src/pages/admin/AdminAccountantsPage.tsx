@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { formatPhoneInput, phoneError } from '../../utils/validation';
+import { emailError, formatPhoneInput, passwordError, personNameError, phoneError, usernameError } from '../../utils/validation';
+import { PasswordField } from '../../components/ui/PasswordField';
 import {
   Briefcase,
   Building2,
@@ -38,6 +39,9 @@ export const AdminAccountantsPage: React.FC = () => {
   const [title, setTitle] = useState('Comptable Confirmé');
   const [specialty, setSpecialty] = useState('');
   const [status, setStatus] = useState<AccountantStatus>('active');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   const openCreate = () => {
     setEditing(null);
@@ -47,6 +51,9 @@ export const AdminAccountantsPage: React.FC = () => {
     setTitle('Comptable Confirmé');
     setSpecialty('TVA, Rapprochement bancaire & Déclarations mensuelles');
     setStatus('active');
+    setUsername('');
+    setPassword('');
+    setErrors({});
     setFormOpen(true);
   };
 
@@ -58,15 +65,30 @@ export const AdminAccountantsPage: React.FC = () => {
     setTitle(acc.title);
     setSpecialty(acc.specialty);
     setStatus(acc.status);
+    setUsername(acc.id);
+    setPassword('');
+    setErrors({});
     setFormOpen(true);
   };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    // Shown early; the server checks the same rules again.
+    const next: Record<string, string> = {
+      name: personNameError(name),
+      email: emailError(email),
+      phone: phoneError(phone),
+      username: editing ? '' : usernameError(username),
+      password: editing ? (password ? passwordError(password, username) : '') : passwordError(password, username),
+    };
+    setErrors(next);
+    if (Object.values(next).some(Boolean)) return;
     if (editing) {
-      updateAccountant(editing.id, { name, email, phone, title, specialty, status });
+      updateAccountant(editing.id, { name, email, phone, title, specialty, status, ...(password ? { password } : {}) });
     } else {
       createAccountant({
+        username: username.trim().toLowerCase(),
+        password,
         name,
         email,
         phone,
@@ -261,7 +283,7 @@ export const AdminAccountantsPage: React.FC = () => {
         title={editing ? `Modifier ${editing.name}` : t.adminPages.addAccountant}
         subtitle="Profil professionnel du cabinet"
       >
-        <form onSubmit={handleSave} className="space-y-4 text-xs">
+        <form onSubmit={handleSave} noValidate className="space-y-4 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block font-semibold text-[#0F172A] mb-1">Nom complet</label>
@@ -310,6 +332,35 @@ export const AdminAccountantsPage: React.FC = () => {
               {phoneError(phone, false) && <p className="mt-1 text-[11px] font-medium text-[#DC2626]">{phoneError(phone, false)}</p>}
             </div>
           </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1">Identifiant de connexion</label>
+              <input
+                type="text"
+                value={username}
+                disabled={Boolean(editing)}
+                onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''))}
+                placeholder="ex : prenom.nom"
+                maxLength={64}
+                autoComplete="off"
+                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-[#0F172A] focus:border-[#3B82F6] focus:bg-white focus:outline-none disabled:opacity-60"
+              />
+              {errors.username && <p className="mt-1 text-[11px] font-medium text-[#DC2626]">{errors.username}</p>}
+            </div>
+            <PasswordField
+              label={editing ? 'Nouveau mot de passe (optionnel)' : 'Mot de passe'}
+              value={password}
+              onChange={setPassword}
+              required={!editing}
+              placeholder={editing ? 'Laisser vide pour garder l’actuel' : undefined}
+              error={errors.password}
+              hint={editing ? undefined : 'À transmettre au comptable ; seule une empreinte (argon2) est stockée.'}
+            />
+          </div>
+          {(errors.name || errors.email || errors.phone) && (
+            <p className="text-[11px] font-medium text-[#DC2626]">{[errors.name, errors.email, errors.phone].filter(Boolean).join(' · ')}</p>
+          )}
 
           <div>
             <label className="block font-semibold text-[#0F172A] mb-1">Spécialité</label>

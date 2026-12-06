@@ -360,6 +360,8 @@ export interface AccountantProfile {
   validationsCompleted: number;
   avgProcessingMinutes: number;
   accuracyScore: number;
+  username?: string; // chosen at creation
+  password?: string; // only sent to the server, never stored in the app
 }
 
 export type ClientCompanyStatus = 'active' | 'pending_onboarding' | 'suspended';
