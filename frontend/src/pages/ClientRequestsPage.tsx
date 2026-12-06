@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ClientFolderBar, useClientFolder } from '../components/ui/ClientFolderBar';
+import { ClientChip, ClientFolderBar, ClientSection, clientColor, groupByClient, useClientFolder } from '../components/ui/ClientFolderBar';
 import {
   AlertCircle,
   CheckCircle2,
@@ -228,63 +228,78 @@ export const ClientRequestsPage: React.FC = () => {
       {/* Inbox Split Interface */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left Inbox List */}
-        <Card padding="none" className="lg:col-span-5 overflow-hidden">
-          <div className="divide-y divide-slate-100 max-h-[680px] overflow-y-auto">
-            {filteredRequests.map((req) => {
+        <Card padding="none" className="lg:col-span-5 overflow-hidden bg-[#F8FAFC]">
+          <div className="max-h-[760px] space-y-3 overflow-y-auto p-3">
+            {filteredRequests.length === 0 && (
+              <p className="p-4 text-center text-xs text-[#64748B]">Aucune demande pour ce filtre.</p>
+            )}
+            {groupByClient(filteredRequests, (r) => ({ id: r.clientId || r.clientName, name: r.clientName })).map((group) => (
+              <ClientSection
+                key={group.id}
+                id={group.id}
+                name={group.name}
+                count={group.items.length}
+                flagged={group.items.filter((r) => r.status === 'waiting_validation' || r.priority === 'urgent').length}
+                flaggedLabel="à traiter"
+              >
+                <div className="space-y-2.5">
+                  {group.items.map((req) => {
               const isSelected = selectedRequest?.id === req.id;
-              return (
-                <button
-                  key={req.id}
-                  onClick={() => {
-                    setSelectedId(req.id);
-                    const cid =
-                      req.clientId || clientCompanies.find((c) => c.name === req.clientName)?.id;
-                    if (cid) markClientMessagesRead(cid, 'accountant');
-                  }}
-                  className={`w-full p-4 text-start transition-colors ${
-                    isSelected ? 'bg-[#3B82F6]/[0.06]' : 'hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-xs font-bold text-[#172554] truncate">
-                      {req.clientName}
-                    </span>
-                    <span className="text-[11px] text-[#64748B] tabular-nums shrink-0">
-                      {req.dateReceived}
-                    </span>
-                  </div>
-                  <p className="text-xs font-semibold text-[#0F172A] line-clamp-1">
-                    {req.subject}
-                  </p>
-                  <p className="text-[11px] text-[#64748B] mt-1 line-clamp-2">
-                    {req.originalMessage}
-                  </p>
-                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      {renderStatusBadge(req.status)}
-                      <Badge
-                        variant={
-                          req.priority === 'urgent'
-                            ? 'danger'
-                            : req.priority === 'high'
-                            ? 'warning'
-                            : 'neutral'
-                        }
-                      >
-                        {req.priority === 'urgent'
-                          ? 'Urgent'
-                          : req.priority === 'high'
-                          ? 'Haute'
-                          : req.priority === 'normal'
-                          ? 'Normale'
-                          : 'Basse'}
-                      </Badge>
-                    </div>
-                    <span className="text-[10px] font-medium text-slate-400">{req.category}</span>
-                  </div>
-                </button>
-              );
-            })}
+                          return (
+                            <button
+                              key={req.id}
+                              onClick={() => {
+                                setSelectedId(req.id);
+                                const cid =
+                                  req.clientId || clientCompanies.find((c) => c.name === req.clientName)?.id;
+                                if (cid) markClientMessagesRead(cid, 'accountant');
+                              }}
+                              className={`w-full rounded-xl border bg-white p-3.5 text-start transition-all hover:shadow-md ${
+                                isSelected ? 'border-[#3B82F6] ring-2 ring-[#3B82F6]/20' : 'border-slate-200'
+                              }`}
+                              style={{ borderInlineStart: `4px solid ${clientColor(req.clientId || req.clientName)}` }}
+                            >
+                              <div className="flex items-center justify-between gap-2 mb-1">
+                                <ClientChip id={req.clientId || req.clientName} name={req.clientName} />
+                                <span className="text-[11px] text-[#64748B] tabular-nums shrink-0">
+                                  {req.dateReceived}
+                                </span>
+                              </div>
+                              <p className="text-xs font-semibold text-[#0F172A] line-clamp-1">
+                                {req.subject}
+                              </p>
+                              <p className="text-[11px] text-[#64748B] mt-1 line-clamp-2">
+                                {req.originalMessage}
+                              </p>
+                              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5">
+                                  {renderStatusBadge(req.status)}
+                                  <Badge
+                                    variant={
+                                      req.priority === 'urgent'
+                                        ? 'danger'
+                                        : req.priority === 'high'
+                                        ? 'warning'
+                                        : 'neutral'
+                                    }
+                                  >
+                                    {req.priority === 'urgent'
+                                      ? 'Urgent'
+                                      : req.priority === 'high'
+                                      ? 'Haute'
+                                      : req.priority === 'normal'
+                                      ? 'Normale'
+                                      : 'Basse'}
+                                  </Badge>
+                                </div>
+                                <span className="text-[10px] font-medium text-slate-400">{req.category}</span>
+                              </div>
+                            </button>
+                          );
+                  })}
+                </div>
+              </ClientSection>
+            ))}
           </div>
         </Card>
 

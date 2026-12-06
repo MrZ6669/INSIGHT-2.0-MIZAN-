@@ -89,3 +89,72 @@ export const ClientFolderBar: React.FC<{
     </nav>
   );
 };
+
+/** A stable colour per client, so two clients' cards never look alike. Display only. */
+const PALETTE = ['#2563EB', '#7C3AED', '#0D9488', '#D97706', '#DB2777', '#4F46E5', '#059669', '#B45309'];
+export function clientColor(key: string): string {
+  let h = 0;
+  for (let i = 0; i < key.length; i += 1) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return PALETTE[h % PALETTE.length];
+}
+
+/** Items grouped by client, biggest group first; items without a client go last. */
+export function groupByClient<T>(items: T[], key: (x: T) => { id: string; name: string }) {
+  const groups = new Map<string, { id: string; name: string; items: T[] }>();
+  for (const x of items) {
+    const k = key(x);
+    const id = k.id || k.name || '—';
+    if (!groups.has(id)) groups.set(id, { id, name: k.name || '—', items: [] });
+    groups.get(id)!.items.push(x);
+  }
+  return [...groups.values()].sort(
+    (a, b) => Number(a.name === '—') - Number(b.name === '—') || b.items.length - a.items.length || a.name.localeCompare(b.name)
+  );
+}
+
+export const ClientChip: React.FC<{ id: string; name: string; className?: string }> = ({ id, name, className = '' }) => {
+  const color = clientColor(id || name);
+  return (
+    <span
+      className={`inline-flex max-w-full items-center gap-1.5 rounded-lg px-2 py-0.5 text-[11px] font-semibold ${className}`}
+      style={{ color, backgroundColor: `${color}14`, border: `1px solid ${color}33` }}
+      title={name}
+    >
+      <Folder className="h-3 w-3 shrink-0" />
+      <span className="truncate">{name || '—'}</span>
+    </span>
+  );
+};
+
+export const ClientSection: React.FC<{
+  id: string;
+  name: string;
+  count: number;
+  flagged?: number;
+  flaggedLabel?: string;
+  children: React.ReactNode;
+}> = ({ id, name, count, flagged = 0, flaggedLabel, children }) => {
+  const [open, setOpen] = React.useState(true);
+  const color = clientColor(id || name);
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden" style={{ borderTop: `3px solid ${color}` }}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2.5 px-4 py-3 text-start hover:bg-slate-50"
+      >
+        {open ? <FolderOpen className="h-4 w-4 shrink-0" style={{ color }} /> : <Folder className="h-4 w-4 shrink-0" style={{ color }} />}
+        <span className="flex-1 truncate text-sm font-semibold text-[#0F172A]">{name || '—'}</span>
+        {flagged > 0 && (
+          <span className="rounded-full bg-[#DC2626] px-2 py-0.5 text-[10px] font-bold text-white">
+            {flagged} {flaggedLabel}
+          </span>
+        )}
+        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-[#64748B]">{count}</span>
+        <span className="text-xs text-slate-400">{open ? '▾' : '▸'}</span>
+      </button>
+      {open && <div className="border-t border-slate-100 bg-[#F8FAFC] p-3">{children}</div>}
+    </section>
+  );
+};

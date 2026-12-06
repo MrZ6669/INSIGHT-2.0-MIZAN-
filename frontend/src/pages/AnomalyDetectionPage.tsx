@@ -1,5 +1,18 @@
 import React, { useMemo, useState } from 'react';
-import { ClientFolderBar, useClientFolder } from '../components/ui/ClientFolderBar';
+import { ClientChip, ClientFolderBar, ClientSection, groupByClient, useClientFolder } from '../components/ui/ClientFolderBar';
+
+// Readable names for the rule codes (display only; the rules themselves live on the server).
+const ANOMALY_LABELS: Record<string, string> = {
+  DUPLICATE_INVOICE: 'Facture en double',
+  BANK_DETAILS_CHANGED: 'Coordonnées bancaires modifiées',
+  NEW_SUPPLIER: 'Nouveau fournisseur',
+  AMOUNT_OUTLIER: 'Montant inhabituel',
+  TOTAL_MISMATCH: 'Totaux incohérents',
+  TAX_ID_MISSING: 'Matricule fiscal manquant',
+  PROMPT_INJECTION: 'Instructions suspectes dans le document',
+  EINVOICE_EXPECTED: 'Facture électronique attendue',
+  EINVOICE_UNSURE: 'Format électronique à vérifier',
+};
 import {
   AlertOctagon,
   AlertTriangle,
@@ -233,98 +246,84 @@ export const AnomalyDetectionPage: React.FC = () => {
         </div>
       </Card>
 
-      {/* Main Split: Anomalies Table + Investigation Panel */}
+      {/* Main Split: anomaly cards grouped by client + investigation panel */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-        <Card
-          padding="none"
-          className={`${activeSelection ? 'xl:col-span-7' : 'xl:col-span-12'} overflow-hidden`}
-        >
-          <div className="overflow-x-auto">
-            <table className="w-full text-start border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 bg-[#F8FAFC] text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-                  <th className="px-4 py-3 text-start">ID</th>
-                  <th className="px-4 py-3 text-start">Type</th>
-                  <th className="px-4 py-3 text-start">Fournisseur</th>
-                  <th className="px-4 py-3 text-end">{t.common.amount}</th>
-                  <th className="px-4 py-3 text-start">{t.common.date}</th>
-                  <th className="px-4 py-3 text-start">Risque</th>
-                  <th className="px-4 py-3 text-start">{t.common.status}</th>
-                  <th className="px-4 py-3 text-end">{t.common.actions}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {filteredAnomalies.map((item) => {
+        <div className={`${activeSelection ? 'xl:col-span-7' : 'xl:col-span-12'} space-y-4`}>
+          {filteredAnomalies.length === 0 && (
+            <Card className="text-center text-xs text-[#64748B]">Aucune anomalie pour ce filtre.</Card>
+          )}
+          {groupByClient(filteredAnomalies, (a) => ({
+            id: (a as AnomalyItem & { clientId?: string }).clientId || a.client,
+            name: a.client,
+          })).map((group) => (
+            <ClientSection
+              key={group.id}
+              id={group.id}
+              name={group.name}
+              count={group.items.length}
+              flagged={group.items.filter((a) => a.status === 'open' && a.riskLevel === 'critical').length}
+              flaggedLabel="critique(s)"
+            >
+              <div className={`grid grid-cols-1 gap-3 ${activeSelection ? '' : 'md:grid-cols-2 2xl:grid-cols-3'}`}>
+                {group.items.map((item) => {
                   const isSelected = activeSelection?.id === item.id;
+                  const accent =
+                    item.riskLevel === 'critical' ? '#DC2626' : item.riskLevel === 'high' ? '#F59E0B' : item.riskLevel === 'medium' ? '#3B82F6' : '#94A3B8';
                   return (
-                    <tr
+                    <article
                       key={item.id}
                       onClick={() => setSelectedAnomaly(item)}
-                      className={`cursor-pointer transition-colors ${
-                        isSelected ? 'bg-[#7C3AED]/[0.05]' : 'hover:bg-slate-50'
+                      className={`cursor-pointer rounded-xl border bg-white p-3.5 text-xs transition-all hover:shadow-md ${
+                        isSelected ? 'border-[#7C3AED] ring-2 ring-[#7C3AED]/20' : 'border-slate-200'
                       }`}
+                      style={{ borderInlineStart: `4px solid ${accent}` }}
                     >
-                      <td className="px-4 py-3 font-mono font-semibold text-[#172554] whitespace-nowrap">
-                        {item.id}
-                      </td>
-                      <td className="px-4 py-3 min-w-[180px]">
-                        <p className="font-semibold text-[#0F172A]">{item.type}</p>
-                        <p className="text-[11px] text-[#64748B] truncate max-w-[230px]">
-                          {item.aiExplanation}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-[#0F172A]">{item.supplier}</p>
-                        <p className="text-[11px] text-[#64748B]">{item.client}</p>
-                      </td>
-                      <td className="px-4 py-3 text-end font-semibold tabular-nums whitespace-nowrap">
-                        {formatTND(item.amount, language)}
-                      </td>
-                      <td className="px-4 py-3 text-[#64748B] whitespace-nowrap tabular-nums">
-                        {item.detectionDate}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
+                      <div className="flex items-start justify-between gap-2">
+                        <ClientChip
+                          id={(item as AnomalyItem & { clientId?: string }).clientId || item.client}
+                          name={item.client}
+                        />
                         {renderRiskBadge(item.riskLevel, item.riskScore)}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <Badge
-                          variant={
-                            item.status === 'resolved'
-                              ? 'success'
-                              : item.status === 'investigating'
-                              ? 'warning'
-                              : 'danger'
-                          }
-                        >
-                          {item.status === 'resolved'
-                            ? 'Résolue'
-                            : item.status === 'investigating'
-                            ? 'En cours'
-                            : 'Ouverte'}
-                        </Badge>
-                      </td>
-                      <td
-                        className="px-4 py-3 text-end whitespace-nowrap"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <button
-                          onClick={() => setSelectedAnomaly(item)}
-                          className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-[#172554] hover:border-[#3B82F6]"
-                        >
-                          Examiner
-                        </button>
-                      </td>
-                    </tr>
+                      </div>
+                      <p className="mt-2.5 text-sm font-semibold text-[#0F172A]">{ANOMALY_LABELS[item.type] ?? item.type}</p>
+                      <p className="font-mono text-[10px] text-slate-400">{item.type}</p>
+                      <p className="mt-1.5 text-[#0F172A]">
+                        <span className="text-[#64748B]">Fournisseur : </span>
+                        <span className="font-medium">{item.supplier || '—'}</span>
+                      </p>
+                      {item.aiExplanation && (
+                        <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-[#64748B]">{item.aiExplanation}</p>
+                      )}
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold tabular-nums text-[#0F172A]">{formatTND(item.amount, language)}</span>
+                          <span className="tabular-nums text-[10px] text-slate-400">{item.detectionDate}</span>
+                        </div>
+                        <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                          <Badge
+                            variant={item.status === 'resolved' ? 'success' : item.status === 'investigating' ? 'warning' : item.status === 'dismissed' ? 'neutral' : 'danger'}
+                          >
+                            {item.status === 'resolved' ? 'Résolue' : item.status === 'investigating' ? 'En cours' : item.status === 'dismissed' ? 'Ignorée' : 'Ouverte'}
+                          </Badge>
+                          <button
+                            onClick={() => setSelectedAnomaly(item)}
+                            className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-[#172554] hover:border-[#3B82F6]"
+                          >
+                            Examiner
+                          </button>
+                        </div>
+                      </div>
+                    </article>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        </Card>
+              </div>
+            </ClientSection>
+          ))}
+        </div>
 
         {/* Detailed Investigation Panel */}
         {activeSelection && (
-          <Card className="xl:col-span-5 border-[#7C3AED]/25 space-y-4">
+          <Card className="xl:col-span-5 border-[#7C3AED]/25 space-y-4 xl:sticky xl:top-4 xl:self-start">
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
               <div>
                 <div className="flex items-center gap-2">
