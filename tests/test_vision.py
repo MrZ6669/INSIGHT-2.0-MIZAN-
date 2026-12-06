@@ -33,11 +33,12 @@ def test_vision_is_local_only_and_its_text_goes_to_the_gateway(monkeypatch, sett
 
     def extract_text(ref, text, names):
         seen["text"] = text
-        return {**UNREADABLE, "status": "present", "kind": "invoice", "ocr_confidence": None, "reason": "vision"}
+        return {**UNREADABLE, "status": "present", "kind": "invoice", "ocr_confidence": None, "reason": "vision",
+                "invoice": {"ht_m": 300000, "vat_m": 60000, "timbre_m": 0, "ttc_m": 360000}}
     monkeypatch.setattr(gateway_client, "extract_text", extract_text)
     monkeypatch.setattr(orchestrator.audit, "write", lambda *a, **kw: None)
     monkeypatch.setattr(router, "_log", lambda *a, **kw: None)
-    out = orchestrator._read_with_vision("f1", "ref1", None, UNREADABLE)
+    out = orchestrator._read_with_vision("f1", "ref1", None, {**UNREADABLE, "text_masked": "Total TTC 360,000"})
     assert out["status"] == "present" and seen["images"] and seen["text"] == "Total TTC 360,000"
     assert router.TASKS["transcribe_image"].data_class == router.SENSITIVE
 
@@ -74,3 +75,15 @@ def test_a_vision_read_is_shown_as_to_check():
     a = workspace._analyzed(d, {})["analysis"]
     assert a["confidenceScore"] == 70 and a["validity"] == "warning" and "vérifier les montants" in a["explanation"]
     assert workspace._reason_fr("OCR confidence 0.24 below 0.8").startswith("Lecture OCR incertaine")
+
+
+def test_a_vision_reading_needs_a_second_check():
+    inv = {"ht_m": 300000, "vat_m": 60000, "timbre_m": 0, "ttc_m": 360000}
+    vision = {"status": "present", "invoice": inv}
+    blurred = {"ocr_confidence": 0.34, "text_masked": "~~ ## ~~"}
+    assert orchestrator.vision_confirmed(blurred, vision)[0] is False            # too blurred, nothing confirms
+    assert orchestrator.vision_confirmed({**blurred, "text_masked": "TOTAL TTC 360,00"}, vision)[0] is True
+    partly = {"ocr_confidence": 0.59, "text_masked": "TOTAL 340.00"}
+    assert orchestrator.vision_confirmed(partly, vision)[0] is True               # legible enough + totals add up
+    bad = {"status": "present", "invoice": {**inv, "ttc_m": 400000}}
+    assert orchestrator.vision_confirmed(partly, bad)[0] is False                # totals do not add up

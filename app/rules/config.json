@@ -50,5 +50,7 @@
         "status": "TODO(confirm)"
       }
     ]
-  }
+  },
+  "vision_min_ocr_confidence": 0.5,
+  "_vision_min_ocr_confidence_note": "Engineering threshold, not a legal value: below it the image is too blurred for a vision reading to be trusted unless the OCR text shows the same total."
 }

@@ -252,6 +252,32 @@ def _extract_pending(file_id: str, f: dict, client: dict | None) -> list[dict]:
     return docs, {d["id"] for d in pending}
 
 
+def vision_confirmed(ocr_res: dict, vision_res: dict) -> tuple[bool, str]:
+    """A model can 'read' figures a blurred photo does not show. Its reading counts only if a second,
+    independent check agrees: the OCR text shows the same total TTC, or the image is partly legible to the
+    OCR AND HT + TVA + timbre = TTC within the tolerance. Thresholds from rules/config.json."""
+    import re as _re
+
+    from app.rules import validation
+    inv = vision_res.get("invoice") or {}
+    ttc = inv.get("ttc_m")
+    if not ttc:
+        return False, "pas de total TTC"
+    ocr_text = _re.sub(r"(?<=\d)[ \u00a0\u202f.](?=\d{3}\b)", "", ocr_res.get("text_masked") or "").replace(".", ",")
+    if f"{ttc // 1000},{(ttc % 1000) // 10:02d}" in ocr_text:
+        return True, "total confirmé par l'OCR"
+    cfg = validation.CFG
+    conf = ocr_res.get("ocr_confidence") or 0
+    if conf < cfg.get("vision_min_ocr_confidence", 0.5):
+        return False, f"image trop floue (OCR {conf:.2f})"
+    parts = [inv.get("ht_m"), inv.get("vat_m")]
+    if None in parts:
+        return False, "HT ou TVA absent"
+    if abs(parts[0] + parts[1] + (inv.get("timbre_m") or 0) - ttc) > cfg["amount_tolerance_m"]:
+        return False, "HT + TVA + timbre ≠ TTC"
+    return True, "totaux cohérents"
+
+
 def _read_with_vision(file_id: str, raw_ref: str, client: dict | None, ocr_res: dict) -> dict:
     """Second reader for an image the OCR could not read: the LOCAL vision model transcribes it, then the
     gateway parses and tokenizes the transcript like OCR text. Local only (SENSITIVE); if the model is
@@ -268,6 +294,9 @@ def _read_with_vision(file_id: str, raw_ref: str, client: dict | None, ocr_res: 
         audit.write("document.vision", actor="agent", file_id=file_id, step="extract", result="error",
                     reason=f"{type(exc).__name__}; kept: {ocr_res.get('reason')}")
         return ocr_res
+    confirmed, why = vision_confirmed(ocr_res, res)
+    if res["status"] == "present" and not confirmed:
+        res = {**res, "status": "unreadable", "reason": f"lecture du modèle local non confirmée ({why})"}
     audit.write("document.vision", actor="agent", file_id=file_id, step="extract",
                 result="ok" if res["status"] == "present" else "flagged",
                 input_summary=f"ocr={ocr_res.get('ocr_confidence')} -> vision status={res['status']} kind={res['kind']}",
