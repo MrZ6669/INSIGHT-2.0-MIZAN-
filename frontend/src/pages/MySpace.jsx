@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarDays, FileQuestion, FolderOpen, MessagesSquare, Route } from 'lucide-react'
 import {
-  myPreviewUrl, useMyCalendar, useMyFolder, useMyFolderUpload, useMyMessages, useMyMissing, useMyWorkflow, usePortalDocuments,
+  myPreviewUrl, useMyCalendar, usePlatform, useMyFolder, useMyFolderUpload, useMyMessages, useMyMissing, useMyWorkflow, usePortalDocuments,
 } from '../api/queries.js'
 import Draft from '../components/Draft.jsx'
 import FolderBrowser, { folderName } from '../components/FolderBrowser.jsx'
@@ -16,11 +16,13 @@ export function MyDocuments() {
   const { t } = useI18n()
   const folder = useMyFolder()
   const upload = useMyFolderUpload()
+  const platform = usePlatform()  // the firm can turn folder uploads off (the server refuses them too)
+  const canUpload = platform.data?.allow_client_self_upload !== false
   return (
     <section>
       <PageHeader title={t.dms.client.docsTitle} subtitle={t.dms.client.docsSubtitle} icon={FolderOpen} />
       {folder.isLoading && <p className="text-slate-500">{t.common.loading}</p>}
-      {folder.data && <FolderBrowser tree={folder.data.tree} documents={folder.data.documents} uploadMutation={upload} previewUrl={myPreviewUrl} />}
+      {folder.data && <FolderBrowser tree={folder.data.tree} documents={folder.data.documents} uploadMutation={canUpload ? upload : null} previewUrl={myPreviewUrl} />}
     </section>
   )
 }

@@ -137,6 +137,9 @@ def my_folder(user: User = Depends(client_user)) -> dict:
 async def my_upload(background: BackgroundTasks, folder: str = Form(...), period: str = Form(""),
                     note: str = Form("", max_length=2000), files: list[UploadFile] = File(...),
                     user: User = Depends(client_user)) -> dict:
+    from app import platform
+    if not platform.setting("allow_client_self_upload"):
+        raise HTTPException(403, "uploads into folders are turned off by the firm")
     uploads = await _read_uploads(files)
     try:
         file_id = dms.upload(user.client_id, folder, period or None, note, uploads, actor="client",

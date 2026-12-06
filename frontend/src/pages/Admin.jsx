@@ -1,14 +1,15 @@
 // Admin screens: user accounts and system status. The admin sees no client file and approves nothing.
 import { useState } from 'react'
 import {
-  useAdminClients, useCreateUser, useMe, useResetPassword, useSetActive, useSystemStatus, useUsers,
+  useAdminClients, useCreateUser, useEditUser, useMe, useResetPassword, useSetActive, useSystemStatus, useUsers,
 } from '../api/queries.js'
+import { Modal, inputCls, primaryBtn } from '../components/ui.jsx'
 import { DICTS, LANGS, fmt, useI18n } from '../i18n/index.jsx'
 import { Activity, Users as UsersIcon } from 'lucide-react'
 import { PageHeader } from '../components/ui.jsx'
 
 const input = 'mt-1 w-full rounded-lg border border-slate-300 px-3 py-2'
-const EMPTY = { username: '', password: '', role: 'client', client_id: '', locale: 'fr' }
+const EMPTY = { username: '', password: '', role: 'client', client_id: '', locale: 'fr', full_name: '', email: '', phone: '' }
 
 function NewUserForm() {
   const { t } = useI18n()
@@ -19,7 +20,8 @@ function NewUserForm() {
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
   const submit = (e) => {
     e.preventDefault()
-    const body = { ...form, client_id: form.role === 'client' ? form.client_id : null }
+    const body = { ...form, client_id: form.role === 'client' ? form.client_id : null,
+      full_name: form.full_name || null, email: form.email || null, phone: form.phone || null }
     create.mutate(body, { onSuccess: () => setForm(EMPTY) })
   }
   return (
@@ -45,6 +47,15 @@ function NewUserForm() {
           </select>
         </label>
       )}
+      <label className="text-sm">{t.platform.fullName}
+        <input value={form.full_name} onChange={set('full_name')} maxLength={150} dir="auto" className={input} />
+      </label>
+      <label className="text-sm">{t.platform.email}
+        <input type="email" value={form.email} onChange={set('email')} maxLength={180} dir="ltr" className={input} />
+      </label>
+      <label className="text-sm">{t.platform.phone}
+        <input value={form.phone} onChange={set('phone')} maxLength={40} dir="ltr" className={input} />
+      </label>
       <label className="text-sm">{a.locale}
         <select value={form.locale} onChange={set('locale')} className={input}>
           {LANGS.map((l) => <option key={l} value={l}>{DICTS[l].langName}</option>)}
@@ -61,20 +72,53 @@ function NewUserForm() {
   )
 }
 
-function UserRow({ u, self }) {
+function EditUser({ u, onDone }) {
   const { t } = useI18n()
+  const p = t.platform
+  const edit = useEditUser()
+  const [v, setV] = useState({ full_name: u.full_name ?? '', email: u.email ?? '', phone: u.phone ?? '', locale: u.locale })
+  const submit = (e) => {
+    e.preventDefault()
+    edit.mutate({ username: u.username, ...v, email: v.email || '' }, { onSuccess: onDone })
+  }
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      {[['full_name', p.fullName, 'auto'], ['email', p.email, 'ltr'], ['phone', p.phone, 'ltr']].map(([k, label, dir]) => (
+        <label key={k} className="block text-sm font-medium text-slate-700">{label}
+          <input value={v[k]} type={k === 'email' ? 'email' : 'text'} dir={dir} onChange={(e) => setV({ ...v, [k]: e.target.value })} className={inputCls} />
+        </label>
+      ))}
+      <label className="block text-sm font-medium text-slate-700">{t.admin.locale}
+        <select value={v.locale} onChange={(e) => setV({ ...v, locale: e.target.value })} className={inputCls}>
+          {LANGS.map((l) => <option key={l} value={l}>{DICTS[l].langName}</option>)}
+        </select>
+      </label>
+      {edit.isError && <p role="alert" className="text-sm text-red-700">{edit.error.message}</p>}
+      <button disabled={edit.isPending} className={`${primaryBtn} w-full`}>{p.save}</button>
+    </form>
+  )
+}
+
+function UserRow({ u, self, onEdit }) {
+  const { t, locale } = useI18n()
   const a = t.admin
   const setActive = useSetActive()
   const reset = useResetPassword()
   const [pw, setPw] = useState('')
   return (
     <tr className="border-t border-slate-100 align-top">
-      <td className="px-3 py-2 font-medium" dir="ltr">{u.username} {self && <span className="text-slate-500">{a.you}</span>}</td>
+      <td className="px-3 py-2">
+        <span className="font-medium" dir="ltr">{u.username}</span> {self && <span className="text-slate-500">{a.you}</span>}
+        {u.full_name && <span className="block text-slate-700">{u.full_name}</span>}
+        {u.email && <span className="block text-xs text-slate-500" dir="ltr">{u.email}</span>}
+        <span className="block text-xs text-slate-400">{t.platform.lastLogin} : {u.last_login_at ? new Date(u.last_login_at).toLocaleString(locale) : t.platform.never}</span>
+      </td>
       <td className="px-3 py-2">{t.roles[u.role]}</td>
       <td className="px-3 py-2">{u.client_name ?? '—'}</td>
       <td className="px-3 py-2">{DICTS[u.locale]?.langName ?? u.locale}</td>
       <td className="px-3 py-2">{u.active ? `● ${a.active}` : `○ ${a.inactive}`}</td>
       <td className="space-y-2 px-3 py-2">
+        <button onClick={() => onEdit(u)} className="me-2 rounded-lg border px-3 py-1 text-sm font-medium">{t.platform.editUser}</button>
         {!self && (
           <button onClick={() => setActive.mutate({ username: u.username, active: !u.active })} disabled={setActive.isPending}
             className={`rounded-lg px-3 py-1 text-sm font-medium ${u.active ? 'border border-red-700 text-red-700' : 'bg-navy text-white'}`}>
@@ -99,6 +143,9 @@ export function Users() {
   const a = t.admin
   const me = useMe()
   const users = useUsers()
+  const [q, setQ] = useState('')
+  const [editing, setEditing] = useState(null)
+  const shown = users.data?.filter((u) => `${u.username} ${u.full_name ?? ''} ${u.email ?? ''} ${u.client_name ?? ''}`.toLowerCase().includes(q.toLowerCase()))
   return (
     <section className="space-y-5">
       <PageHeader title={a.usersTitle} icon={UsersIcon} />
@@ -106,13 +153,18 @@ export function Users() {
       <NewUserForm />
       {users.isLoading && <p className="text-slate-500">{t.common.loading}</p>}
       {users.isError && <p role="alert" className="text-red-700">{t.common.error}</p>}
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.platform.search} aria-label={t.platform.search}
+        className="w-full max-w-sm rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
+      <Modal open={!!editing} onClose={() => setEditing(null)} title={`${t.platform.editUser} · ${editing?.username ?? ''}`}>
+        {editing && <EditUser key={editing.username} u={editing} onDone={() => setEditing(null)} />}
+      </Modal>
       {users.data && (
         <div className="overflow-x-auto rounded-2xl bg-white shadow-sm">
           <table className="w-full text-start text-sm">
             <thead className="bg-slate-100 text-slate-600">
               <tr>{a.columns.map((h) => <th key={h} className="px-3 py-2 text-start">{h}</th>)}</tr>
             </thead>
-            <tbody>{users.data.map((u) => <UserRow key={u.username} u={u} self={u.username === me.data?.username} />)}</tbody>
+            <tbody>{shown.map((u) => <UserRow key={u.username} u={u} self={u.username === me.data?.username} onEdit={setEditing} />)}</tbody>
           </table>
         </div>
       )}

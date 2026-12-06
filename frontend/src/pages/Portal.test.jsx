@@ -66,3 +66,14 @@ test('a client can attach a file in the copilot: it becomes a portal request', a
   expect(opts.body.get('files').name).toBe('facture.pdf')
   expect(await screen.findByText(/1 fichier/)).toBeInTheDocument()
 })
+
+test('the bell shows the unread count and translates each notification', async () => {
+  localStorage.setItem('mizan.lang', 'en')
+  const { default: NotificationBell } = await import('../components/NotificationBell.jsx')
+  globalThis.fetch = vi.fn(() => json({ unread: 1, items: [{ id: 'n1', kind: 'messageReceived', params: { subject: 'Your invoices' },
+    route: '/messages', severity: 'info', read: false, created_at: '2026-12-06T01:00:00Z' }] }))
+  wrap(<NotificationBell />)
+  const bell = await screen.findByRole('button', { name: 'Notifications (1)' })
+  fireEvent.click(bell)
+  expect(screen.getByText('New message from the firm: Your invoices')).toBeInTheDocument()
+})

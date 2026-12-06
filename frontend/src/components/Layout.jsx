@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import {
   Activity, Briefcase, Building2, CalendarDays, CheckSquare, ChevronLeft, ChevronRight, FilePlus2, FileQuestion, FileText,
-  FolderOpen, History, LayoutDashboard, LogOut, Menu, MessagesSquare, NotebookPen, Route, ShieldCheck, Sparkles, Users, X,
+  FolderOpen, History, KeyRound, LayoutDashboard, LogOut, Menu, MessagesSquare, NotebookPen, Route, Settings, ShieldCheck,
+  Sparkles, UserCog, Users, X,
 } from 'lucide-react'
+import NotificationBell from './NotificationBell.jsx'
 import { useHealth, useLogout, useMyMissing, useNotes, useOutbox } from '../api/queries.js'
 import { LanguageSwitcher, useI18n } from '../i18n/index.jsx'
 import Copilot from './Copilot.jsx'
@@ -18,8 +20,10 @@ const NAV = {
   client: [['/', 'myFiles', FileText], ['/mes-documents', 'myDocuments', FolderOpen],
     ['/documents-demandes', 'missingDocs', FileQuestion, 'missing'], ['/messages', 'messages', MessagesSquare],
     ['/suivi', 'tracking', Route], ['/nouvelle-demande', 'newRequest', FilePlus2],
-    ['/facturation-electronique', 'einvoice', ShieldCheck]],
-  admin: [['/', 'users', Users], ['/journal', 'audit', History], ['/systeme', 'system', Activity]],
+    ['/facturation-electronique', 'einvoice', ShieldCheck], ['/mon-entreprise', 'profile', Building2]],
+  admin: [['/', 'overview', LayoutDashboard], ['/utilisateurs', 'users', Users], ['/entreprises', 'companies', Building2],
+    ['/comptables', 'accountants', UserCog], ['/permissions', 'permissions', KeyRound], ['/parametres', 'settings', Settings],
+    ['/journal', 'audit', History], ['/systeme', 'system', Activity]],
 }
 
 // One hook per counter: a role only ever calls the endpoints it is allowed to.
@@ -120,6 +124,7 @@ export default function Layout({ me }) {
               </span>
             )}
             <LanguageSwitcher />
+            <NotificationBell />
             <button onClick={() => setCopilotOpen(true)}
               className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-navy to-violet-brand px-3.5 py-2 text-sm font-semibold text-white shadow-elevated hover:opacity-95">
               <Sparkles className="h-4 w-4" aria-hidden="true" /> {t.copilot.title}

@@ -43,7 +43,14 @@ def _client(client_id: str | None) -> dict | None:
 
 
 def _known_names(client: dict | None) -> list[dict]:
-    return [{"token": client["name_token"], "value": client["display_name"], "kind": "CLIENT"}] if client else []
+    """Names the gateway masks before anything leaves: the company, and its contact person if known."""
+    if not client:
+        return []
+    names = [{"token": client["name_token"], "value": client["display_name"], "kind": "CLIENT"}]
+    if client.get("contact_person") and len(client["contact_person"].strip()) >= 4:
+        n = client["name_token"].strip("[]").split("_")[-1]
+        names.append({"token": f"[PERSON_{n}]", "value": client["contact_person"].strip(), "kind": "PERSON"})
+    return names
 
 
 def intake(text: str, *, client_id: str | None, channel: str, sender_ref: str | None, actor_id: str,
@@ -75,6 +82,9 @@ def intake(text: str, *, client_id: str | None, channel: str, sender_ref: str | 
                 result="flagged" if reason else "ok", reason=reason)
     for filename, data in attachments or []:
         add_document(file_id, filename, data, actor_id=actor_id, actor=actor)
+    from app import platform
+    platform.notify_accountants(client_id, "newRequest", {"client": client and client["display_name"],
+                                                          "channel": channel}, f"/dossiers/{file_id}", exclude=actor_id)
     return file_id
 
 

@@ -15,6 +15,7 @@ import { PortalEinvoice, PortalFile, PortalHome, PortalNewRequest } from './page
 import { SystemStatus, Users } from './pages/Admin.jsx'
 import { ClientFolderList, ClientWorkspace, TaxCalendar } from './pages/ClientFolders.jsx'
 import { Messages, MissingDocuments, MyDocuments, Tracking } from './pages/MySpace.jsx'
+import { Accountants, AdminOverview, Companies, MyCompany, Permissions, PlatformSettings } from './pages/Platform.jsx'
 
 // Screens per role. The server enforces the same split: hiding a link is only for comfort.
 function RoleRoutes({ role }) {
@@ -29,13 +30,19 @@ function RoleRoutes({ role }) {
         <Route path="documents-demandes" element={<MissingDocuments />} />
         <Route path="messages" element={<Messages />} />
         <Route path="suivi" element={<Tracking />} />
+        <Route path="mon-entreprise" element={<MyCompany />} />
       </>
     )
   }
   if (role === 'admin') {
     return (
       <>
-        <Route index element={<Users />} />
+        <Route index element={<AdminOverview />} />
+        <Route path="utilisateurs" element={<Users />} />
+        <Route path="entreprises" element={<Companies />} />
+        <Route path="comptables" element={<Accountants />} />
+        <Route path="permissions" element={<Permissions />} />
+        <Route path="parametres" element={<PlatformSettings />} />
         <Route path="journal" element={<AuditLog />} />
         <Route path="systeme" element={<SystemStatus />} />
       </>

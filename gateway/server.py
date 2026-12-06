@@ -31,7 +31,7 @@ MEDIA = {".pdf": "application/pdf", ".xml": "text/plain; charset=utf-8", ".jpg":
 class KnownName(BaseModel):
     value: str = Field(min_length=2, max_length=255)
     token: str | None = Field(default=None, max_length=32)
-    kind: str = Field(default="CLIENT", pattern="^(CLIENT|SUPPLIER)$")
+    kind: str = Field(default="CLIENT", pattern="^(CLIENT|SUPPLIER|PERSON)$")
 
 
 class RedactIn(BaseModel):

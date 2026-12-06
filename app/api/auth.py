@@ -156,6 +156,8 @@ def login(body: LoginIn, response: Response) -> dict:
                 result="ok" if ok else "blocked", reason=None if ok else "bad credentials")
     if not ok:
         raise HTTPException(401, "Identifiant ou mot de passe incorrect")
+    with db.engine().begin() as conn:
+        conn.execute(text("UPDATE users SET last_login_at = UTC_TIMESTAMP(6) WHERE username = :u"), {"u": body.username})
     response.set_cookie(COOKIE, _serializer().dumps({"u": body.username}), max_age=MAX_AGE,
                         httponly=True, samesite="strict", secure=False, path="/")
     return _profile(body.username)

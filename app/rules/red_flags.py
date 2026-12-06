@@ -111,6 +111,7 @@ def save(file_id: str, found: list[tuple[str, list[dict]]]) -> list[dict]:
                          {"id": alert["id"], "f": file_id, "d": alert["doc_id"], "c": code, "s": severity,
                           "l": legal, "e": json.dumps(evidence, ensure_ascii=False, default=str), "t": now})
             saved.append(alert)
+    _notify_critical(file_id, [a for a in saved if a["severity"] == "critical"])
     for a in saved:
         audit.write("alert.raised", actor="agent", file_id=file_id, step="red_flags", result="flagged",
                     input_ref=f"alert:{a['id']}", input_summary=f"code={a['code']} severity={a['severity']}",
@@ -123,3 +124,20 @@ def open_alerts(file_id: str) -> list[dict]:
         rows = conn.execute(text("SELECT * FROM alerts WHERE file_id = :f AND status <> 'dismissed'"
                                  " ORDER BY created_at"), {"f": file_id}).mappings().all()
     return [{**dict(r), "evidence": json.loads(r["evidence"] or "[]")} for r in rows]
+
+
+def _notify_critical(file_id: str, critical: list[dict]) -> None:
+    """Accountants only (never the client). Can be turned off in the platform settings."""
+    if not critical:
+        return
+    from app import platform
+    try:
+        if not platform.setting("notify_critical_alerts"):
+            return
+        with db.engine().connect() as conn:
+            cid = conn.execute(text("SELECT client_id FROM files WHERE id=:f"), {"f": file_id}).scalar()
+    except Exception:
+        return
+    platform.notify_accountants(cid, "criticalAlert", {"client": platform.client_name(cid),
+                                                       "codes": [a["code"] for a in critical]},
+                                f"/dossiers/{file_id}", severity="critical")

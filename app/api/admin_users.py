@@ -20,6 +20,16 @@ class NewUser(BaseModel):
     role: Literal["client", "accountant", "admin"]
     client_id: str | None = Field(default=None, max_length=36)
     locale: Literal["fr", "ar", "en"] = "fr"
+    full_name: str | None = Field(default=None, max_length=150)
+    email: str | None = Field(default=None, max_length=180, pattern=r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
+    phone: str | None = Field(default=None, max_length=40)
+
+
+class ProfileIn(BaseModel):
+    full_name: str | None = Field(default=None, max_length=150)
+    email: str | None = Field(default=None, max_length=180, pattern=r"^([^@\s]+@[^@\s]+\.[A-Za-z]{2,})?$")
+    phone: str | None = Field(default=None, max_length=40)
+    locale: Literal["fr", "ar", "en"] | None = None
 
 
 class ActiveIn(BaseModel):
@@ -34,9 +44,10 @@ class PasswordIn(BaseModel):
 def list_users(_: User = Depends(admin_user)) -> list[dict]:
     with db.engine().connect() as conn:
         rows = conn.execute(text("SELECT u.username, u.role, u.client_id, c.display_name AS client_name, u.locale,"
-                                 " u.active, u.created_at FROM users u LEFT JOIN clients c ON c.id = u.client_id"
+                                 " u.active, u.created_at, u.full_name, u.email, u.phone, u.last_login_at FROM users u LEFT JOIN clients c ON c.id = u.client_id"
                                  " ORDER BY FIELD(u.role, 'admin', 'accountant', 'client'), u.username")).mappings()
-        return [{**dict(r), "active": bool(r["active"]), "created_at": r["created_at"].isoformat() + "Z"} for r in rows]
+        return [{**dict(r), "active": bool(r["active"]), "created_at": r["created_at"].isoformat() + "Z",
+                 "last_login_at": r["last_login_at"] and r["last_login_at"].isoformat() + "Z"} for r in rows]
 
 
 @router.get("/clients")
@@ -53,6 +64,9 @@ def add_user(body: NewUser, admin: User = Depends(admin_user)) -> dict:
         create_user(body.username, body.password, body.role, body.client_id or None, body.locale)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+    with db.engine().begin() as conn:
+        conn.execute(text("UPDATE users SET full_name=:n, email=:e, phone=:p WHERE username=:u"),
+                     {"n": body.full_name, "e": body.email, "p": body.phone, "u": body.username})
     audit.write("user.created", actor="admin", actor_id=admin.username, step="admin",
                 input_summary=f"user={body.username} role={body.role}")
     return {"username": body.username}
@@ -94,3 +108,13 @@ def status(_: User = Depends(admin_user)) -> dict:
             "local_model_name": s.ollama_model, "llm_mode": s.llm_mode,
             "cloud_model": s.gemini_model or None, "cloud_configured": bool(s.gemini_api_key and s.gemini_model),
             "cloud_pause_s": cloud_client.pause_remaining()}
+
+
+@router.put("/users/{username}")
+def edit_profile(username: str, body: ProfileIn, admin: User = Depends(admin_user)) -> dict:
+    fields = body.model_dump(exclude_none=True)
+    if not fields:
+        raise HTTPException(422, "nothing to change")
+    sets = ", ".join(f"{k} = :{k}" for k in fields)
+    return _update(username, f"UPDATE users SET {sets} WHERE username = :u", fields, "user.updated", admin,
+                   "keys=" + ",".join(sorted(fields)))

@@ -50,7 +50,29 @@ def propose(file_id: str, kind: str, payload: dict, why: dict, proposed_by: str 
                       "w": json.dumps(why, ensure_ascii=False), "by": proposed_by, "t": _now()})
     audit.write("outbox.proposed", actor=proposed_by, file_id=file_id, step="outbox",
                 input_ref=f"outbox:{item_id}", input_summary=f"kind={kind}")
+    _notify_proposed(file_id, kind, item_id)
     return item_id
+
+
+def _client_of(file_id: str) -> str | None:
+    with db.engine().connect() as conn:
+        return conn.execute(text("SELECT client_id FROM files WHERE id=:f"), {"f": file_id}).scalar()
+
+
+def _notify_proposed(file_id: str, kind: str, item_id: str) -> None:
+    from app import platform
+    cid = _client_of(file_id)
+    platform.notify_accountants(cid, "toApprove", {"client": platform.client_name(cid), "kind": kind},
+                                f"/validation/{item_id}")
+
+
+def _notify_sent(item: dict) -> None:
+    """The client is told a message arrived; only the subject, never anything internal."""
+    from app import platform
+    payload = item["payload"] if isinstance(item["payload"], dict) else json.loads(item["payload"])
+    reminder = item["kind"] == "reminder"
+    platform.notify_client(_client_of(item["file_id"]), "documentRequested" if reminder else "messageReceived",
+                           {"subject": payload.get("subject", "")}, "/documents-demandes" if reminder else "/messages")
 
 
 def _require_accountant(user: str | None, action: str, item_id: str, file_id: str | None) -> None:
@@ -126,6 +148,7 @@ def send(item_id: str, *, actor: str = "system", actor_id: str | None = None) ->
                 input_ref=f"outbox:{item_id}", input_summary=f"kind={item['kind']} channel=email(simulated)")
     if item["kind"] not in MESSAGE_KINDS:
         return get(item_id)
+    _notify_sent(item)
     transition(item["file_id"], State.SENT, reason="message envoyé", actor="system")
     if item["kind"] == "reminder":
         transition(item["file_id"], State.WAITING_DOCS, reason="relance envoyée, en attente du client")

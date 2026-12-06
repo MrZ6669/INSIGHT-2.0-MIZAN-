@@ -256,3 +256,43 @@ export function useMyFolderUpload() {
   })
 }
 export const myPreviewUrl = (docId) => `/api/portal/documents/${docId}/preview`
+
+// ---- Notifications (every role, own only), platform, companies, accountants, settings, profile ----
+export const useNotifications = () =>
+  useQuery({ queryKey: ['notifications'], queryFn: () => api('/notifications'), refetchInterval: 10000 })
+export function useReadNotifications() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (ids) => api('/notifications/read', { method: 'POST', body: { ids: ids ?? null } }),
+    onSuccess: (data) => qc.setQueryData(['notifications'], data),
+  })
+}
+export const usePlatform = () => useQuery({ queryKey: ['platform'], queryFn: () => api('/platform') })
+
+function useAdminWrite(fn, keys) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: fn, onSuccess: () => keys.forEach((k) => qc.invalidateQueries({ queryKey: k })) })
+}
+export const useCompanies = () => useQuery({ queryKey: ['admin', 'companies'], queryFn: () => api('/admin/companies') })
+export const useCreateCompany = () =>
+  useAdminWrite((body) => api('/admin/companies', { method: 'POST', body }), [['admin']])
+export const useUpdateCompany = () =>
+  useAdminWrite(({ id, ...body }) => api(`/admin/companies/${id}`, { method: 'PUT', body }), [['admin']])
+export const useAccountants = () => useQuery({ queryKey: ['admin', 'accountants'], queryFn: () => api('/admin/accountants') })
+export const useAssign = () =>
+  useAdminWrite(({ username, client_ids }) => api(`/admin/accountants/${username}/clients`, { method: 'PUT', body: { client_ids } }), [['admin']])
+export const useSettings = () => useQuery({ queryKey: ['admin', 'settings'], queryFn: () => api('/admin/settings') })
+export const useSaveSettings = () =>
+  useAdminWrite((body) => api('/admin/settings', { method: 'PUT', body }), [['admin', 'settings'], ['platform']])
+export const usePermissions = () => useQuery({ queryKey: ['admin', 'permissions'], queryFn: () => api('/admin/permissions') })
+export const useEditUser = () =>
+  useAdminWrite(({ username, ...body }) => api(`/admin/users/${username}`, { method: 'PUT', body }), [['admin']])
+
+export const useMyProfile = () => useQuery({ queryKey: ['portal', 'profile'], queryFn: () => api('/portal/profile') })
+export function useSaveContact() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body) => api('/portal/profile', { method: 'PATCH', body }),
+    onSuccess: (data) => qc.setQueryData(['portal', 'profile'], data),
+  })
+}
