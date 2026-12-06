@@ -177,6 +177,7 @@ def _invoicing(cid: str, company: str, customers: list[tuple[str, str]], product
         prod[name] = _record("product", {"id": f"prd-{cid}-{i}", "clientId": cid, "name": name, "description": "",
                                          "unitPriceHt": price_m / 1000, "tvaRate": 19, "unit": "u",
                                          "createdAt": now})
+    made: list[dict] = []
     for inv in invoices:
         issue = TODAY - timedelta(days=inv["ago_days"])
         due = issue + timedelta(days=inv["due_days"])
@@ -198,6 +199,43 @@ def _invoicing(cid: str, company: str, customers: list[tuple[str, str]], product
                                 "date": (issue + timedelta(days=min(inv["due_days"], 20))).isoformat(),
                                 "amountTnd": amount, "method": "virement", "reference": f"VIR-{inv['n']}",
                                 "createdAt": now})
+        made.append(saved)
+    _commercial_docs(cid, company, list(cust.values()), list(prod.values()), made[0])
+
+
+def _commercial_docs(cid: str, company: str, customers: list[dict], products: list[dict], inv: dict) -> None:
+    """Suppliers, quotes, a delivery note and a credit note, so every invoicing page has real rows."""
+    now = TODAY.isoformat()
+    for i, (name, cat) in enumerate([("Fournisseur Matières Demo", "Matières premières"),
+                                     ("Transport Sahel Demo", "Logistique")]):
+        _record("supplier", {"id": f"sup-{cid}-{i}", "clientId": cid, "name": name,
+                             "matriculeFiscal": f"{1700000 + i * 6007}/B/M/000", "address": "Zone industrielle (fictive)",
+                             "city": "Tunis", "phone": "", "email": "", "category": cat, "createdAt": now})
+
+    def lines(q: int) -> list[dict]:
+        p = products[0]
+        return [{"id": "l0", "productId": p["id"], "name": p["name"], "description": "", "qty": q,
+                 "unitPriceHt": p["unitPriceHt"], "discountPct": 0, "tvaRate": 19}]
+    c0, c1 = customers[0], customers[-1]
+    for i, (c, status, ago, q) in enumerate([(c0, "accepted", 30, 3), (c1, "sent", 5, 2)], 1):
+        issue = TODAY - timedelta(days=ago)
+        _record("quote", {"id": f"quo-{cid}-{i}", "clientId": cid, "number": f"DV-{issue:%Y}-{i:03d}", "status": status,
+                          "issueDate": issue.isoformat(), "validUntil": (issue + timedelta(days=30)).isoformat(),
+                          "customerId": c["id"], "customerName": c["name"], "customerAddress": c["address"],
+                          "customerMatriculeFiscal": c["matriculeFiscal"], "items": lines(q), "timbreFiscal": 1,
+                          "createdAt": issue.isoformat()})
+    _record("delivery_note", {"id": f"bl-{cid}-1", "clientId": cid, "number": f"BL-{TODAY:%Y}-001", "status": "delivered",
+                              "issueDate": (TODAY - timedelta(days=25)).isoformat(), "deliveryAddress": c0["address"],
+                              "customerId": c0["id"], "customerName": c0["name"],
+                              "customerMatriculeFiscal": c0["matriculeFiscal"], "items": lines(3),
+                              "linkedQuoteId": f"quo-{cid}-1", "createdAt": now})
+    _record("credit_note", {"id": f"av-{cid}-1", "clientId": cid, "number": f"AV-{TODAY:%Y}-001", "status": "issued",
+                            "issueDate": (TODAY - timedelta(days=10)).isoformat(), "linkedInvoiceId": inv["id"],
+                            "linkedInvoiceNumber": inv["number"], "customerId": inv["customerId"],
+                            "customerName": inv["customerName"],
+                            "customerMatriculeFiscal": inv["customerMatriculeFiscal"],
+                            "reason": "Remise commerciale accordée après livraison", "items": lines(1),
+                            "timbreFiscal": 0, "createdAt": now})
 
 
 def _bank(cid: str, rows: list[tuple[int, str, float]]) -> None:
@@ -230,7 +268,7 @@ def _onboarding(cid: str, statuses: list[str]) -> None:
 
 
 def _profiles() -> None:
-    p = {"c-atlas-textile": {"sector": "Industrie textile", "regime": "reel", "city": "Monastir",
+    p = {"c-atlas-textile": {"sector": "Textile", "regime": "reel", "city": "Monastir",
                              "contact_person": "Direction financière (fictive)", "vat_registered": 1,
                              "rne_number": "B0000001DEMO"},
          "c-dar-yasmine": {"sector": "Services", "regime": "reel", "city": "Tunis",

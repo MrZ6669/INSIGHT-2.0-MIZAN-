@@ -16,7 +16,7 @@ import { useApp } from '../../context/AppContext';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
-import { downloadTextFile, formatTND } from '../../utils/formatters';
+import { formatTND, downloadOriginal } from '../../utils/formatters';
 import type { DocumentCategory, DocumentStatus, ManagedDocument } from '../../types';
 
 const CATEGORY_LABELS: Record<DocumentCategory, string> = {
@@ -100,7 +100,7 @@ export const ClientMyDocumentsPage: React.FC = () => {
     ]
       .filter(Boolean)
       .join('\n');
-    downloadTextFile(`${doc.fileName}_recap.txt`, content);
+    void content; void downloadOriginal((doc as { previewUrl?: string }).previewUrl, doc.fileName);
     addToast({ type: 'info', title: 'Téléchargement lancé', description: doc.fileName });
   };
 

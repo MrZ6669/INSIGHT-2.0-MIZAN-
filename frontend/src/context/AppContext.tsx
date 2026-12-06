@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { applyDomLanguage } from '../i18n/dom';
 import { api, ApiError, form } from '../api';
 import {
   DEFAULT_INVOICING_SETTINGS_TEMPLATE,
@@ -138,8 +139,10 @@ export interface MonthlyPoint { month: string; period: string; income: number; e
 export interface ActivityPoint { month: string; period: string; documents: number; validations: number; volumeTnd: number }
 export interface RadarItem { clientId: string; companyName: string; key: string; label: string; period: string | null; due: string; daysLeft: number; readiness: number; risk: 'critical' | 'high' | 'medium' | 'low' | 'done'; missing: string[]; stage: number; reason: string; toConfirm: boolean }
 export interface CashPoint { month: string; inflow: number; outflow: number; net: number; low?: number; high?: number }
-export interface Cashflow { clientId: string; history: CashPoint[]; forecast: CashPoint[]; overdueReceivables: number; alert: string; method: string }
-export interface LegalPoint { key: string; title: string; text: string; article: string; explanation: string; status: string; rule: string; where: string; route: string; alertsOpen: number; alertsTotal: number; clientsReady?: number; clientsTotal?: number }
+export interface Cashflow { clientId: string; history: CashPoint[]; forecast: CashPoint[]; overdueReceivables: number; alert: string; method: string; basis?: string[] }
+export interface LegalPoint { key: string; title: string; text: string; article: string; explanation: string; status: string; rule: string; where: string; route: string; alertsOpen: number; alertsTotal: number; clientsReady?: number; clientsTotal?: number;
+  items?: { id: string; fileId: string; clientId: string; client: string; code: string; label: string; status: string; amount: number | null; date: string; document: string; action: string; riskLevel: string }[];
+  clients?: { clientId: string; client: string; ok: boolean; detail: string }[] }
 export interface ServerObligation { key: string; label?: string; due: string; frequency?: string; clientId: string; companyName: string; [k: string]: unknown }
 
 interface AppContextValue {
@@ -630,6 +633,7 @@ export const AppProvider: React.FC<{
   useEffect(() => {
     document.documentElement.lang = language;
     document.documentElement.dir = isRTL ? 'rtl' : 'ltr';
+    applyDomLanguage(language); // translate the French written in the pages (i18n/dom.ts)
   }, [language, isRTL]);
 
   const addToast = (toast: Omit<ToastMessage, 'id'>) => {

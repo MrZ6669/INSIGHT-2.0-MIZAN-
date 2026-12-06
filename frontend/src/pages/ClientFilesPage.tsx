@@ -32,7 +32,7 @@ import {
   InvoiceA4PreviewModal,
   type PrintableDocumentData,
 } from '../components/invoicing/InvoiceA4PreviewModal';
-import { downloadTextFile, formatTND } from '../utils/formatters';
+import { downloadOriginal, formatTND } from '../utils/formatters';
 import type {
   AccountingPeriod,
   ClientCompany,
@@ -86,6 +86,7 @@ export const ClientFilesPage: React.FC = () => {
     updateAccountingPeriod,
     updateOnboardingDocStatus,
     requestMissingDocumentFromClient,
+    validations,
   } = useApp();
 
   const myAccountantId = useMemo(() => {
@@ -117,7 +118,7 @@ export const ClientFilesPage: React.FC = () => {
 
   // Selected client workspace
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
-  const [workspaceTab, setWorkspaceTab] = useState<'dms' | 'workflow' | 'juridique' | 'ventes'>(
+  const [workspaceTab, setWorkspaceTab] = useState<'dms' | 'workflow' | 'juridique' | 'ventes' | 'historique'>(
     'dms'
   );
 
@@ -244,6 +245,24 @@ export const ClientFilesPage: React.FC = () => {
     () => clientFolders.filter((f) => f.clientId === selectedClientId),
     [clientFolders, selectedClientId]
   );
+
+  const decidedValidations = validations.filter(
+    (v) => v.status !== 'pending' && ((v as { clientId?: string }).clientId === selectedClientId || v.client === selectedClient?.name)
+  );
+
+  // Deep link from the radar / legal points: /client-files?client=<id>&period=YYYY-MM opens that client and month.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const cid = q.get('client');
+    if (!cid || !scopedCompanies.some((c) => c.id === cid)) return;
+    setSelectedClientId(cid);
+    const per = q.get('period');
+    if (per && /^\d{4}-\d{2}$/.test(per)) {
+      setActiveFolderKey('02_comptabilite_mensuelle');
+      setTimeout(() => { setSelectedYear(Number(per.slice(0, 4))); setSelectedMonth(Number(per.slice(5, 7))); }, 0);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scopedCompanies.length, window.location.search]);
 
   // Open the monthly folders on the most recent period that actually has documents for this client.
   useEffect(() => {
@@ -668,6 +687,11 @@ export const ClientFilesPage: React.FC = () => {
               label: `Factures de vente (${clientSalesInvoices.length})`,
               icon: Receipt,
             },
+            {
+              id: 'historique',
+              label: `Historique des validations (${decidedValidations.length})`,
+              icon: CheckCircle2,
+            },
           ].map((tabItem) => {
             const Icon = tabItem.icon;
             const active = workspaceTab === tabItem.id;
@@ -675,7 +699,7 @@ export const ClientFilesPage: React.FC = () => {
               <button
                 key={tabItem.id}
                 onClick={() =>
-                  setWorkspaceTab(tabItem.id as 'dms' | 'workflow' | 'juridique' | 'ventes')
+                  setWorkspaceTab(tabItem.id as 'dms' | 'workflow' | 'juridique' | 'ventes' | 'historique')
                 }
                 className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all ${
                   active
@@ -705,11 +729,15 @@ export const ClientFilesPage: React.FC = () => {
             onChange={(e) => setSelectedMonth(Number(e.target.value))}
             className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-[#172554]"
           >
-            {MONTHS_FR.map((m, idx) => (
-              <option key={m} value={idx + 1}>
-                {m}
-              </option>
-            ))}
+            {MONTHS_FR.map((m, idx) => {
+              const n = clientFiles.filter((f) => f.clientId === selectedClientId && f.folderKey === '02_comptabilite_mensuelle'
+                && f.year === selectedYear && f.month === idx + 1).length;
+              return (
+                <option key={m} value={idx + 1}>
+                  {m}{n ? ` (${n})` : ''}
+                </option>
+              );
+            })}
           </select>
         </div>
       </div>
@@ -727,8 +755,10 @@ export const ClientFilesPage: React.FC = () => {
             <div className="space-y-1">
               {ROOT_CLIENT_FOLDERS.map((folder) => {
                 const isActive = activeFolderKey === folder.key && !selectedCustomFolderId;
+                // The monthly folder counts the selected month (what opens on click); the others count everything.
                 const count = clientFiles.filter(
-                  (f) => f.clientId === selectedClient.id && f.folderKey === folder.key
+                  (f) => f.clientId === selectedClient.id && f.folderKey === folder.key &&
+                    (folder.key !== '02_comptabilite_mensuelle' || (f.year === selectedYear && f.month === selectedMonth))
                 ).length;
                 const customChildren = clientCustomFolders.filter(
                   (cf) => cf.parentFolderKey === folder.key
@@ -987,12 +1017,7 @@ export const ClientFilesPage: React.FC = () => {
                               <Edit3 className="h-4 w-4" />
                             </button>
                             <button
-                              onClick={() =>
-                                downloadTextFile(
-                                  `${file.fileName}.txt`,
-                                  `MIZAN AI Export\nClient: ${selectedClient.name}\nDocument: ${file.fileName}\nStatut: ${file.status}`
-                                )
-                              }
+                              onClick={() => void downloadOriginal((file as { previewUrl?: string }).previewUrl, file.fileName)}
                               title="Télécharger"
                               className="rounded-lg p-1.5 text-[#64748B] hover:bg-slate-100 hover:text-[#172554]"
                             >
@@ -1236,6 +1261,31 @@ export const ClientFilesPage: React.FC = () => {
               </div>
             ))}
           </div>
+        </Card>
+      )}
+
+      {/* ==================== TAB 5: DECIDED VALIDATIONS (history) ==================== */}
+      {workspaceTab === 'historique' && (
+        <Card>
+          <h3 className="mb-3 text-sm font-semibold text-[#0F172A]">Historique des validations</h3>
+          {decidedValidations.length === 0 ? (
+            <p className="text-xs text-[#64748B]">Aucune décision enregistrée pour ce client.</p>
+          ) : (
+            <ul className="space-y-2">
+              {decidedValidations.map((v) => (
+                <li key={v.id} className="rounded-xl border border-slate-200/80 p-3 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#0F172A]">{v.pendingAction}</span>
+                    <span className={v.status === 'approved' ? 'text-[#15803D] font-semibold' : v.status === 'rejected' ? 'text-[#B91C1C] font-semibold' : 'text-[#A16207] font-semibold'}>
+                      {v.status === 'approved' ? 'Approuvée' : v.status === 'rejected' ? 'Rejetée' : 'Modifications demandées'}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-[#64748B]">{v.date} · {v.relatedDocument}</p>
+                  {v.reviewerNote && <p className="mt-1 text-[11px] text-[#0F172A]">Note : {v.reviewerNote}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
       )}
 

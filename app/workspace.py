@@ -792,7 +792,7 @@ LEGAL_POINTS = [  # the three Tunisian legal points the agent applies (texts and
 ]
 
 
-def _legal_points(client_ids: list[str] | None, *, client_view: bool) -> list[dict]:
+def _legal_points(client_ids: list[str] | None, *, client_view: bool, anomalies: list[dict] | None = None) -> list[dict]:
     where = "WHERE f.client_id IN :c" if client_ids is not None else ""
     rows = _rows("SELECT a.code, a.status, f.client_id FROM alerts a JOIN files f ON f.id = a.file_id " + where,
                  {"c": client_ids or ["-"]} if client_ids is not None else {}, ("c",) if client_ids is not None else ())
@@ -810,6 +810,24 @@ def _legal_points(client_ids: list[str] | None, *, client_view: bool) -> list[di
             scope = [r for r in ready if client_ids is None or r["id"] in client_ids]
             item["clientsReady"] = sum(bool(r["el_fatoora_subscribed"]) for r in scope)
             item["clientsTotal"] = len(scope)
+        if not client_view:
+            # The exact requests behind the rule, so the accountant can resolve them or inform the client.
+            item["items"] = [{"id": a["id"], "fileId": a["fileId"], "clientId": a["clientId"], "client": a["client"],
+                              "code": a["code"], "label": ANOMALY_TEXT.get(a["code"], (a["code"], ""))[0] or a["code"],
+                              "status": a["status"], "amount": a["amount"], "date": a["detectionDate"],
+                              "document": ", ".join(a["relatedDocuments"]), "action": a["recommendedAction"],
+                              "riskLevel": a["riskLevel"]}
+                             for a in (anomalies or []) if a["code"] in p["codes"]]
+            flagged = {i["clientId"] for i in item["items"] if i["status"] != "resolved"}
+            item["clients"] = [{"clientId": r["id"], "client": r["display_name"],
+                                "ok": (bool(r["el_fatoora_subscribed"]) if p["key"] == "lf2026_art53"
+                                       else r["id"] not in flagged),
+                                "detail": (("Abonné El Fatoora" if r["el_fatoora_subscribed"] else
+                                            "Non abonné à El Fatoora : factures électroniques à mettre en place")
+                                           if p["key"] == "lf2026_art53" else
+                                           (f"{sum(i['clientId'] == r['id'] and i['status'] != 'resolved' for i in item['items'])}"
+                                            " point(s) à traiter" if r["id"] in flagged else "Conforme"))}
+                               for r in ready if client_ids is None or r["id"] in client_ids]
         if client_view:
             item.update(route="/client/obligations", where="Mes obligations", alertsOpen=0, alertsTotal=0)
         out.append(item)
@@ -877,7 +895,7 @@ def accountant(username: str) -> dict:
         "monthlyFinancial": _series_financial(None), "kpis": _kpis(docs, validations, anomalies, txs),
         "deadlineRadar": insights.deadline_radar([c["id"] for c in companies]),
         "cashflow": {c["id"]: insights.cashflow(c["id"], recs.get("invoice", [])) for c in companies},
-        "legalPoints": _legal_points(None, client_view=False),
+        "legalPoints": _legal_points(None, client_view=False, anomalies=anomalies),
         **_invoicing(recs)}
 
 

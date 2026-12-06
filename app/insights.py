@@ -118,6 +118,11 @@ def _expanding(name: str):  # noqa: ANN202
     return bindparam(name, expanding=True)
 
 
+def _tnd(m: float) -> str:
+    """millimes -> '12 345' (TND, no decimals, space as thousands separator)."""
+    return f"{m / 1000:,.0f}".replace(",", " ")
+
+
 def _months_back(today: date, n: int) -> list[str]:
     y, m, out = today.year, today.month, []
     for _ in range(n):
@@ -143,10 +148,13 @@ def cashflow(client_id: str, records: list[dict] | None = None, today: date | No
     months = _months_back(today, 7)[:-1]  # the 6 completed months; the forecast starts with the current one
     with db.engine().connect() as conn:
         rows = conn.execute(text(
-            "SELECT DATE_FORMAT(date, '%Y-%m') AS p, direction, SUM(ttc_m) FROM invoices WHERE client_id = :c"
+            "SELECT DATE_FORMAT(date, '%Y-%m') AS p, direction, SUM(ttc_m), COUNT(*) FROM invoices WHERE client_id = :c"
             " AND date >= :d GROUP BY p, direction"), {"c": client_id, "d": f"{months[0]}-01"}).all()
     hist = {p: {"in": 0, "out": 0} for p in months}
-    for p, direction, total in rows:
+    rows = [tuple(r) + (1,) * (4 - len(r)) for r in rows]  # (period, direction, total, count)
+    n_sales = sum(int(r[3]) for r in rows if r[0] in hist and r[1] == "sales")
+    n_purch = sum(int(r[3]) for r in rows if r[0] in hist and r[1] != "sales")
+    for p, direction, total, _n in rows:
         if p in hist:
             hist[p]["in" if direction == "sales" else "out"] += int(total or 0)
     nets = [hist[p]["in"] - hist[p]["out"] for p in months]
@@ -165,16 +173,21 @@ def cashflow(client_id: str, records: list[dict] | None = None, today: date | No
 
     receivable = defaultdict(int)
     overdue_m = 0
+    n_open = n_overdue = 0
+    open_m = 0
     for r in records or []:
         if r.get("kind", "invoice") != "invoice" or r.get("clientId") != client_id:
             continue
         bal = round(float(r.get("remainingBalance") or 0) * 1000)
         if bal <= 0 or r.get("status") in ("paid", "cancelled", "draft"):
             continue
+        n_open += 1
+        open_m += bal
         due_day = str(r.get("dueDate") or "")[:10] or today.isoformat()
         due = due_day[:7]
         if due_day < today.isoformat():
             overdue_m += bal
+            n_overdue += 1
             receivable[_add_months(months[-1], 1)] += bal * 60 // 100
         else:
             receivable[max(due, _add_months(months[-1], 1))] += bal * 90 // 100
@@ -193,6 +206,15 @@ def cashflow(client_id: str, records: list[dict] | None = None, today: date | No
             "history": [{"month": p, "inflow": hist[p]["in"] / 1000, "outflow": hist[p]["out"] / 1000,
                          "net": (hist[p]["in"] - hist[p]["out"]) / 1000} for p in months],
             "forecast": forecast, "overdueReceivables": overdue_m / 1000,
+            "basis": [
+                f"{n_sales} facture(s) de vente et {n_purch} facture(s) d'achat lues par l'agent sur "
+                f"{months[0]} → {months[-1]} ({sum(1 for x in ins if x)} mois avec ventes)",
+                f"Encaissements moyens : {_tnd(sum(ins) / 6)} TND/mois · décaissements moyens : "
+                f"{_tnd(sum(outs) / 6)} TND/mois",
+                f"{n_open} facture(s) client ouverte(s) pour {_tnd(open_m)} TND, dont {n_overdue} échue(s) "
+                f"({_tnd(overdue_m)} TND), comptée(s) à 60 %",
+                f"Fourchette : ± 1 écart-type des soldes mensuels passés ({_tnd(sd)} TND)",
+            ],
             "alert": (f"Risque de trésorerie négative en {', '.join(warn)}" if warn else ""),
             "method": "Tendance linéaire des 6 derniers mois clos (factures lues par l'agent) + créances clients ouvertes "
                       "(90 % si non échues, 60 % si en retard). Bande : ± 1 écart-type des flux passés."}

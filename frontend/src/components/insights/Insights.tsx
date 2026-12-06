@@ -40,7 +40,8 @@ export const DeadlineRadar: React.FC<{ clientId?: string; limit?: number; compac
             return (
               <li key={`${r.clientId}-${r.key}-${r.period}-${i}`}
                 className="rounded-xl border border-slate-200/80 p-3 hover:border-[#2563EB]/50 cursor-pointer"
-                onClick={() => navigate(clientId && compact ? '/client/obligations' : `/client-files?client=${r.clientId}`)}>
+                onClick={() => navigate(clientId && compact ? '/client/obligations'
+                  : `/client-files?client=${r.clientId}${r.period ? `&period=${r.period}` : ''}`)}>
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate text-xs font-semibold text-[#0F172A]">
@@ -152,7 +153,13 @@ export const CashflowForecast: React.FC<{ clientId?: string }> = ({ clientId }) 
         <span className="inline-flex items-center gap-1"><span className="h-0.5 w-4 border-t-2 border-dashed border-[#0D9488]" />Prévision</span>
         <span className="inline-flex items-center gap-1"><span className="h-2.5 w-4 rounded-sm bg-[#0D9488]/15" />Fourchette</span>
       </div>
-      <p className="mt-1 text-[10px] text-[#94A3B8]">{cf.method}</p>
+      <div className="mt-2 rounded-lg bg-[#F8FAFC] p-2.5">
+        <p className="text-[11px] font-semibold text-[#0F172A]">Sur quoi repose cette prévision</p>
+        <ul className="mt-1 list-disc space-y-0.5 ps-4 text-[11px] text-[#475569]">
+          {(cf.basis ?? []).map((b) => <li key={b}>{b}</li>)}
+        </ul>
+        <p className="mt-1 text-[10px] text-[#94A3B8]">{cf.method}</p>
+      </div>
     </Card>
   );
 };
@@ -160,7 +167,9 @@ export const CashflowForecast: React.FC<{ clientId?: string }> = ({ clientId }) 
 export const LegalPointsPanel: React.FC = () => {
   const { legalPoints } = useApp();
   const navigate = useNavigate();
+  const [open, setOpen] = useState<string | null>(null);
   if (legalPoints.length === 0) return null;
+  const cur = legalPoints.find((p) => p.key === open);
   return (
     <Card>
       <div className="mb-3 flex items-center gap-2">
@@ -169,8 +178,9 @@ export const LegalPointsPanel: React.FC = () => {
       </div>
       <div className={`grid gap-3 ${legalPoints.length > 1 ? 'md:grid-cols-3' : ''}`}>
         {legalPoints.map((p) => (
-          <button key={p.key} onClick={() => navigate(p.route)}
-            className="rounded-xl border border-slate-200/80 p-3 text-start hover:border-[#2563EB]/50">
+          <button key={p.key} onClick={() => (p.items ? setOpen(open === p.key ? null : p.key) : navigate(p.route))}
+            aria-expanded={open === p.key}
+            className={`rounded-xl border p-3 text-start hover:border-[#2563EB]/50 ${open === p.key ? 'border-[#2563EB] ring-1 ring-[#2563EB]/30' : 'border-slate-200/80'}`}>
             <p className="text-xs font-semibold text-[#0F172A]">{p.title}</p>
             <p className="mt-0.5 text-[11px] text-[#475569]">{p.text}{p.article ? ` · ${p.article}` : ''}</p>
             <p className="mt-2 text-[11px] text-[#0F172A]">{p.rule}</p>
@@ -180,9 +190,54 @@ export const LegalPointsPanel: React.FC = () => {
               {p.clientsTotal !== undefined && <span className="rounded-full bg-[#DBEAFE] px-2 py-0.5 text-[#1D4ED8]">{p.clientsReady}/{p.clientsTotal} client(s) sur El Fatoora</span>}
               {p.status && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[#475569]">{p.status}</span>}
             </div>
+            {p.items && <p className="mt-2 text-[11px] font-semibold text-[#2563EB]">{open === p.key ? 'Masquer le détail' : 'Voir les dossiers concernés'}</p>}
           </button>
         ))}
       </div>
+      {cur && (
+        <div className="mt-4 grid gap-4 lg:grid-cols-5">
+          <div className="lg:col-span-2">
+            <p className="mb-2 text-xs font-semibold text-[#0F172A]">Conformité par client</p>
+            <ul className="space-y-1.5">
+              {(cur.clients ?? []).map((c) => (
+                <li key={c.clientId}>
+                  <button onClick={() => navigate(`/client-files?client=${c.clientId}`)}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200/80 px-3 py-2 text-start text-xs hover:border-[#2563EB]/50">
+                    <span className="font-medium text-[#0F172A]">{c.client}</span>
+                    <span className={`inline-flex items-center gap-1 ${c.ok ? 'text-[#15803D]' : 'text-[#B91C1C]'}`}>
+                      {c.ok ? <CheckCircle2 className="h-3.5 w-3.5" /> : <AlertTriangle className="h-3.5 w-3.5" />}{c.detail}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="lg:col-span-3">
+            <p className="mb-2 text-xs font-semibold text-[#0F172A]">Demandes concernées ({cur.items?.length ?? 0})</p>
+            {(cur.items ?? []).length === 0 ? (
+              <p className="text-xs text-[#64748B]">Aucune demande ne déclenche cette règle pour le moment.</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {(cur.items ?? []).map((i) => (
+                  <li key={i.id}>
+                    <button onClick={() => navigate(`/anomalies?client=${i.clientId}`)}
+                      className="w-full rounded-lg border border-slate-200/80 px-3 py-2 text-start text-xs hover:border-[#2563EB]/50">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-[#0F172A]">{i.client} · {i.label}</span>
+                        <span className={i.status === 'resolved' ? 'text-[#15803D]' : 'text-[#B91C1C]'}>{i.status === 'resolved' ? 'Traitée' : 'À traiter'}</span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-[#64748B]">
+                        {[i.document && `Pièce ${i.document}`, i.amount != null && `${i.amount.toLocaleString('fr-FR')} TND`, i.date.slice(0, 10)].filter(Boolean).join(' · ')}
+                      </p>
+                      {i.action && <p className="mt-0.5 text-[11px] text-[#0F172A]">→ {i.action}</p>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
     </Card>
   );
 };

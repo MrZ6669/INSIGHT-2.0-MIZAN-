@@ -90,3 +90,20 @@ export function exportToExcelXML(filename: string, sheetName: string, headers: s
 
   downloadTextFile(filename, xml, 'application/vnd.ms-excel;charset=utf-8');
 }
+
+/** Download the original file (PDF, XML, image…) exactly as it was stored by the server. */
+export const downloadOriginal = async (url: string | undefined, fileName: string): Promise<boolean> => {
+  if (!url) return false;
+  const r = await fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'insight-ui' } });
+  if (!r.ok) return false;
+  const blob = await r.blob();
+  const href = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 1000);
+  return true;
+};

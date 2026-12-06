@@ -59,7 +59,7 @@ test('client: the Copilot opens and sends attached documents to the firm', async
   const input = document.querySelector('input[type=file][multiple]') as HTMLInputElement;
   const file = new File(['%PDF'], 'invoice.pdf', { type: 'application/pdf' });
   fireEvent.change(input, { target: { files: [file] } });
-  fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }));
+  fireEvent.click(screen.getByRole('button', { name: /Envoyer|Send|إرسال/ }));
   await waitFor(() => expect(posted.some((p) => p.url === '/api/portal/requests' && p.body instanceof FormData)).toBe(true));
   const fd = posted.find((p) => p.url === '/api/portal/requests')!.body as FormData;
   expect((fd.get('files') as File).name).toBe('invoice.pdf');

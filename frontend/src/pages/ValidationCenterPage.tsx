@@ -31,7 +31,8 @@ import type { ValidationStatus } from '../types';
 export const ValidationCenterPage: React.FC = () => {
   const { t, language, currentUser, validations: all_validations, handleValidationDecision } = useApp();
   const folder = useClientFolder();
-  const validations = folder.filter(all_validations);
+  // Only what still waits for a decision; decided items move to the client's folder (tab « Historique des validations »).
+  const validations = folder.filter(all_validations).filter((v) => v.status === 'pending');
 
   const [selectedId, setSelectedId] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'all' | ValidationStatus>('all');
@@ -73,7 +74,7 @@ export const ValidationCenterPage: React.FC = () => {
 
   return (
     <div className="space-y-6 animate-fade-slide-up">
-      <ClientFolderBar items={all_validations} folder={folder} flag={(v) => (v as { status?: string }).status === 'pending'} />
+      <ClientFolderBar items={all_validations.filter((v) => v.status === 'pending')} folder={folder} flag={(v) => (v as { status?: string }).status === 'pending'} />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -100,10 +101,6 @@ export const ValidationCenterPage: React.FC = () => {
         {(
           [
             { id: 'all', label: t.common.all },
-            { id: 'pending', label: 'En attente' },
-            { id: 'approved', label: 'Approuvées' },
-            { id: 'changes_requested', label: 'Modifications' },
-            { id: 'rejected', label: 'Rejetées' },
           ] as const
         ).map((tab) => (
           <button
