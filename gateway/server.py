@@ -131,6 +131,42 @@ def scan(body: ScopesText) -> dict:
     return {"counts": redact_mod.scan_known(body.scopes, body.text)}
 
 
+class PurgeIn(BaseModel):
+    scopes: list[str] = Field(default=[], max_length=5000)   # file ids: their tokens and texts
+    refs: list[str] = Field(default=[], max_length=20000)    # raw_ref of documents and request texts
+
+
+@app.post("/purge")
+def purge(body: PurgeIn) -> dict:
+    """Erase a deleted client's raw files, raw texts and token values. Global tokens are never touched."""
+    scopes = [s for s in body.scopes if s and s != redact_mod.GLOBAL]
+    refs = [r for r in body.refs if r]
+    out = {"files": 0, "raw_documents": 0, "raw_texts": 0, "tokens": 0}
+    if not scopes and not refs:
+        return out
+    from sqlalchemy import bindparam
+    with engine().begin() as conn:
+        paths = []
+        for col, vals in (("ref", refs), ("scope", scopes)):
+            if vals:
+                q = text(f"SELECT path FROM {vault()}.raw_documents WHERE {col} IN :v").bindparams(
+                    bindparam("v", expanding=True))
+                paths += [r[0] for r in conn.execute(q, {"v": vals})]
+                for table, key in (("raw_documents", "raw_documents"), ("raw_texts", "raw_texts")):
+                    q = text(f"DELETE FROM {vault()}.{table} WHERE {col} IN :v").bindparams(
+                        bindparam("v", expanding=True))
+                    out[key] += conn.execute(q, {"v": vals}).rowcount
+        if scopes:
+            q = text(f"DELETE FROM {vault()}.token_map WHERE scope IN :v").bindparams(bindparam("v", expanding=True))
+            out["tokens"] = conn.execute(q, {"v": scopes}).rowcount
+    for path in set(paths):
+        f = Path(path)
+        if f.is_file() and RAW_DIR in f.resolve().parents:  # only files the gateway stored itself
+            f.unlink()
+            out["files"] += 1
+    return out
+
+
 @app.post("/seed/suppliers")
 def seed_suppliers() -> dict:
     """Tokenize the fictitious supplier master data (data/samples/generated/suppliers.json).

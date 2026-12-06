@@ -197,6 +197,17 @@ Users (create, deactivate, reset a password), client companies, accountant ↔ c
 permissions view, monitoring, and platform settings. **Locked settings** cannot be turned off from the UI:
 `require_human_validation = true` and `cloud_for_sensitive_data = false`.
 
+**Permanent deletion** (beside suspension, for active, suspended or pending accounts). The admin types the
+username again to confirm (`POST /api/admin/users/{username}/delete`).
+- **Client account:** the whole company is deleted in one transaction (`platform.delete_company`). That covers its
+  client accounts, requests, files, documents, invoices, alerts, internal notes, outbox, cloud payload records,
+  missing-document requests, workflow, contacts, workspace records, notifications and accountant links. The
+  gateway then erases the raw files, raw texts and token values of those files (`/purge`).
+- **Accountant or admin account:** the account, its notifications and its client links are deleted.
+- **Guards:** an admin cannot delete their own account or the last admin.
+- **Audit log:** kept, because it is append-only by rule. It records who deleted what and when, with ids and
+  counts only. If the gateway is down, the deletion is logged as `vault_pending`.
+
 ### 3.18 Notifications
 
 In-app notifications per user, translated by the UI (fr/ar/en). A client notification only carries what the

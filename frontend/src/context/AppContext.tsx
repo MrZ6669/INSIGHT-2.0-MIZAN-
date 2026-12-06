@@ -184,6 +184,7 @@ interface AppContextValue {
   createPlatformUser: (user: Omit<PlatformUser, 'id' | 'createdAt' | 'lastLogin'>) => void;
   updatePlatformUser: (id: string, patch: Partial<PlatformUser>) => void;
   toggleUserStatus: (id: string, nextStatus: UserAccountStatus) => void;
+  deleteUser: (id: string) => Promise<unknown>;
   accountants: AccountantProfile[];
   createAccountant: (acc: Omit<AccountantProfile, 'id'>) => void;
   updateAccountant: (id: string, patch: Partial<AccountantProfile>) => void;
@@ -2007,6 +2008,9 @@ export const AppProvider: React.FC<{
       if (patch.password && patch.password.length >= 10) calls.push(api(`/admin/users/${id}/password`, { method: 'POST', body: { password: patch.password } }));
       run(Promise.all(calls), 'Utilisateur mis à jour');
     },
+    // The server deletes; for a client account it removes the company and all its data (cascade).
+    deleteUser: (id: string) =>
+      run(api(`/admin/users/${encodeURIComponent(id)}/delete`, { method: 'POST', body: { confirm: id } }), 'Compte supprimé'),
     toggleUserStatus: (id: string, next: UserAccountStatus) =>
       run(api(`/admin/users/${id}/active`, { method: 'POST', body: { active: next === 'active' } }), 'Statut mis à jour'),
     createAccountant: (acc: Omit<AccountantProfile, 'id'>) => {

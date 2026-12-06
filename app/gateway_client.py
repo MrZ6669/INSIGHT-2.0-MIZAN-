@@ -69,6 +69,11 @@ def scan_known(scopes: list[str], text: str) -> dict[str, int]:
     return _post("/scan", json={"scopes": scopes, "text": text})["counts"]
 
 
+def purge(scopes: list[str], refs: list[str]) -> dict:
+    """Erase raw files, raw texts and token values of a deleted client (file-id scopes, raw refs)."""
+    return _post("/purge", timeout=60, json={"scopes": scopes, "refs": refs})
+
+
 def health() -> bool:
     try:
         return httpx.get(f"{config.settings.gateway_url}/health", timeout=3).status_code == 200

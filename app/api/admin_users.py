@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from app import audit, config, db, gateway_client
+from app import audit, config, db, gateway_client, platform
 from app.api.auth import User, admin_user, create_user, hash_password
 from app.llm import cloud_client, ollama_client
 from app.security.inputs import OptEmail, OptPersonName, OptPhone, Password, Username
@@ -40,6 +40,10 @@ class ActiveIn(BaseModel):
 
 class PasswordIn(BaseModel):
     password: Password
+
+
+class DeleteIn(BaseModel):
+    confirm: str = Field(max_length=64)  # the username typed again: no deletion by a stray click
 
 
 @router.get("/users")
@@ -130,3 +134,17 @@ def edit_profile(username: str, body: ProfileIn, admin: User = Depends(admin_use
     sets = ", ".join(f"{k} = :{k}" for k in fields)
     return _update(username, f"UPDATE users SET {sets} WHERE username = :u", fields, "user.updated", admin,
                    "keys=" + ",".join(sorted(fields)))
+
+
+@router.post("/users/{username}/delete")
+def delete_user(username: str, body: DeleteIn, admin: User = Depends(admin_user)) -> dict:
+    """Delete an account, active or suspended. A client account deletes its company and ALL its data (files,
+    documents, invoices, alerts, notes, messages, records, raw files and vault values). Audit log kept."""
+    if body.confirm != username:
+        raise HTTPException(422, "confirmation : saisissez l'identifiant exact du compte")
+    try:
+        return platform.delete_user(username, admin.username)
+    except KeyError as exc:
+        raise HTTPException(404, "user not found") from exc
+    except platform.SettingsError as exc:
+        raise HTTPException(409, str(exc)) from exc

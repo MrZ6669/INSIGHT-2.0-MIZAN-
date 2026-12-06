@@ -286,3 +286,78 @@ PERMISSIONS = {
     "edit_own_contact": {"accountant": False, "admin": False, "client": True},
     "agent_or_copilot_approve": {"accountant": False, "admin": False, "client": False},
 }
+
+
+# ---- Deletion (admin only) -------------------------------------------------------------------------------
+# Removes a client company and everything that belongs to it, in the app database AND in the gateway vault
+# (raw files, raw texts, token values). The audit log is append-only by rule and is never deleted: it keeps
+# who deleted what and when, with ids and counts only.
+
+def _in(conn, query: str, values: list, **params):  # noqa: ANN001, ANN202 - small helper for "... IN :v"
+    if not values:
+        return None
+    return conn.execute(sql(query).bindparams(bindparam("v", expanding=True)), {"v": values, **params})
+
+
+def delete_company(cid: str, admin: str) -> dict:
+    from app import gateway_client
+    counts: dict[str, int] = {}
+    with db.engine().begin() as conn:
+        if not conn.execute(sql("SELECT 1 FROM clients WHERE id=:c"), {"c": cid}).first():
+            raise KeyError(cid)
+        file_ids = [r[0] for r in conn.execute(sql("SELECT id FROM files WHERE client_id=:c"), {"c": cid})]
+        req_ids = sorted({r[0] for r in conn.execute(sql("SELECT request_id FROM files WHERE client_id=:c"), {"c": cid})}
+                         | {r[0] for r in conn.execute(sql("SELECT id FROM requests WHERE client_id=:c"), {"c": cid})})
+        refs = [r[0] for r in _in(conn, "SELECT raw_ref FROM documents WHERE file_id IN :v", file_ids) or []]
+        refs += [r[0] for r in _in(conn, "SELECT raw_ref FROM requests WHERE id IN :v AND raw_ref IS NOT NULL",
+                                   req_ids) or []]
+        users = [r[0] for r in conn.execute(sql("SELECT username FROM users WHERE client_id=:c"), {"c": cid})]
+        by_file = ["alerts", "internal_notes", "outbox", "cloud_payloads", "inbox_seen", "missing_requests",
+                   "invoices", "documents"]
+        for table in by_file:
+            res = _in(conn, f"DELETE FROM {table} WHERE file_id IN :v", file_ids)  # noqa: S608 - fixed names
+            counts[table] = res.rowcount if res is not None else 0
+        for table in ("invoices", "missing_requests", "client_workflow", "client_contacts", "client_accountants",
+                      "workspace_records"):
+            counts[table] = counts.get(table, 0) + conn.execute(
+                sql(f"DELETE FROM {table} WHERE client_id=:c"), {"c": cid}).rowcount  # noqa: S608
+        counts["files"] = conn.execute(sql("DELETE FROM files WHERE client_id=:c"), {"c": cid}).rowcount
+        res = _in(conn, "DELETE FROM requests WHERE id IN :v", req_ids)
+        counts["requests"] = res.rowcount if res is not None else 0
+        _in(conn, "DELETE FROM notifications WHERE username IN :v", users)
+        counts["users"] = conn.execute(sql("DELETE FROM users WHERE client_id=:c"), {"c": cid}).rowcount
+        conn.execute(sql("DELETE FROM clients WHERE id=:c"), {"c": cid})
+    try:
+        vault = gateway_client.purge(file_ids, refs)
+        result = "ok"
+    except gateway_client.GatewayUnavailable:
+        vault, result = {}, "vault_pending"
+    summary = " ".join(f"{k}={v}" for k, v in sorted(counts.items()) if v)
+    audit.write("client.deleted", actor="admin", actor_id=admin, step="admin", result=result,
+                input_summary=f"client={cid} {summary} vault={vault}"[:500])
+    return {"client_id": cid, "deleted": counts, "vault": vault, "vault_purged": result == "ok", "users": users}
+
+
+def delete_user(username: str, admin: str) -> dict:
+    """A client account takes its whole company with it (cascade); staff accounts are removed alone."""
+    with db.engine().connect() as conn:
+        row = conn.execute(sql("SELECT role, client_id FROM users WHERE username=:u"), {"u": username}).mappings().first()
+        admins = conn.execute(sql("SELECT COUNT(*) FROM users WHERE role='admin'")).scalar()
+    if row is None:
+        raise KeyError(username)
+    if username == admin:
+        raise SettingsError("vous ne pouvez pas supprimer votre propre compte")
+    if row["role"] == "admin" and admins <= 1:
+        raise SettingsError("impossible de supprimer le dernier administrateur")
+    if row["role"] == "client" and row["client_id"]:
+        out = delete_company(row["client_id"], admin)
+        audit.write("user.deleted", actor="admin", actor_id=admin, step="admin",
+                    input_summary=f"user={username} role=client cascade=client:{row['client_id']}")
+        return {"username": username, **out}
+    with db.engine().begin() as conn:
+        conn.execute(sql("DELETE FROM client_accountants WHERE username=:u"), {"u": username})
+        conn.execute(sql("DELETE FROM notifications WHERE username=:u"), {"u": username})
+        conn.execute(sql("DELETE FROM users WHERE username=:u"), {"u": username})
+    audit.write("user.deleted", actor="admin", actor_id=admin, step="admin",
+                input_summary=f"user={username} role={row['role']}")
+    return {"username": username, "deleted": {"users": 1}}

@@ -7,6 +7,7 @@ import {
   Plus,
   Search,
   Shield,
+  Trash2,
   Users,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
@@ -36,6 +37,7 @@ export const AdminUsersPage: React.FC = () => {
     createPlatformUser,
     updatePlatformUser,
     toggleUserStatus,
+    deleteUser,
   } = useApp();
 
   const [search, setSearch] = useState('');
@@ -44,6 +46,9 @@ export const AdminUsersPage: React.FC = () => {
 
   const [detailUser, setDetailUser] = useState<PlatformUser | null>(null);
   const [confirmToggleUser, setConfirmToggleUser] = useState<PlatformUser | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<PlatformUser | null>(null);
+  const [deleteTyped, setDeleteTyped] = useState('');
+  const [deleting, setDeleting] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<PlatformUser | null>(null);
 
@@ -319,6 +324,16 @@ export const AdminUsersPage: React.FC = () => {
                           <CheckCircle2 className="h-4 w-4" />
                         )}
                       </button>
+                      <button
+                        onClick={() => {
+                          setDeleteTarget(user);
+                          setDeleteTyped('');
+                        }}
+                        title="Supprimer définitivement"
+                        className="rounded-lg p-1.5 text-[#DC2626] hover:bg-rose-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -581,6 +596,69 @@ export const AdminUsersPage: React.FC = () => {
                 }`}
               >
                 {confirmToggleUser.status === 'active' ? 'Suspendre' : confirmToggleUser.status === 'pending' ? 'Approuver' : 'Activer'}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(deleteTarget)}
+        onClose={() => !deleting && setDeleteTarget(null)}
+        title="Supprimer définitivement le compte"
+        subtitle="Action irréversible, possible même pour un compte suspendu"
+      >
+        {deleteTarget && (
+          <div className="space-y-4 text-xs">
+            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-[#991B1B]">
+              <p className="font-semibold">
+                {deleteTarget.name} · <span className="font-mono">{deleteTarget.id}</span>
+              </p>
+              {deleteTarget.role === 'client' ? (
+                <ul className="mt-2 list-disc space-y-0.5 ps-4">
+                  <li>
+                    La société <strong>{deleteTarget.companyName || deleteTarget.clientId}</strong> et tous ses comptes
+                    clients
+                  </li>
+                  <li>Demandes, dossiers, documents, factures, alertes, notes internes et messages</li>
+                  <li>Fichiers d’origine et valeurs masquées conservés dans le coffre (passerelle)</li>
+                  <li>Notifications et rattachements aux comptables</li>
+                </ul>
+              ) : (
+                <p className="mt-2">Le compte, ses notifications et ses rattachements aux dossiers clients.</p>
+              )}
+              <p className="mt-2 text-[#64748B]">Le journal d’audit est conservé (obligation de traçabilité) : il garde qui a supprimé quoi et quand.</p>
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold text-[#0F172A]">
+                Pour confirmer, saisissez l’identifiant <span className="font-mono">{deleteTarget.id}</span>
+              </label>
+              <input
+                value={deleteTyped}
+                onChange={(e) => setDeleteTyped(e.target.value)}
+                autoComplete="off"
+                className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 font-mono text-[#0F172A] focus:border-[#DC2626] focus:outline-none"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setDeleteTarget(null)}
+                disabled={deleting}
+                className="rounded-xl border border-slate-200 px-4 py-2 font-semibold text-[#64748B]"
+              >
+                {t.documents.cancel}
+              </button>
+              <button
+                disabled={deleteTyped !== deleteTarget.id || deleting}
+                onClick={async () => {
+                  setDeleting(true);
+                  await deleteUser(deleteTarget.id);
+                  setDeleting(false);
+                  setDeleteTarget(null);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#DC2626] px-4 py-2 font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> {deleting ? 'Suppression…' : 'Supprimer définitivement'}
               </button>
             </div>
           </div>
