@@ -1724,6 +1724,21 @@ export const AppProvider: React.FC<{
     const row = L[n.kind] || [n.kind, n.kind, n.kind];
     return lang === 'ar' ? row[2] : lang === 'en' ? row[1] : row[0];
   };
+  const notifDetail = (n: { kind: string; params: Record<string, unknown> }) => {
+    const p = n.params || {};
+    if (n.kind === 'criticalAlert' && Array.isArray(p.codes)) return (p.codes as string[]).join(' · ');
+    if (n.kind === 'toApprove' && p.kind) return String(p.kind);
+    if (n.kind === 'newRequest' && p.channel) return String(p.channel);
+    return '';
+  };
+  const notifTime = (iso: string) => {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    const pad = (x: number) => String(x).padStart(2, '0');
+    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  // Read locally but not yet confirmed by the server: a poll arriving in between must not show them unread again.
+  const readLocally = useRef(new Set<string>());
 
   const ROUTES: Record<string, Record<string, string>> = {
     accountant: { '/a-valider': '/validation', '/dossiers-clients': '/client-files', '/calendrier': '/calendar' },
@@ -1732,6 +1747,7 @@ export const AppProvider: React.FC<{
   };
   const mapRoute = (role: UserRole, route: string) => {
     if (route.startsWith('/dossiers/')) return role === 'client' ? '/client/requests' : '/requests';
+    if (route.startsWith('/validation')) return '/validation';
     return ROUTES[role]?.[route] ?? route;
   };
 
@@ -1766,7 +1782,14 @@ export const AppProvider: React.FC<{
     setValidations(s.validations || []);
     setActivityLogs(s.activityLogs || []);
     setNotifications(
-      (s.notifications || []).map((n: any) => ({ ...n, title: notifText(n), route: mapRoute(role, n.route), time: n.time }))
+      (s.notifications || []).map((n: any) => ({
+        ...n,
+        title: notifText(n),
+        description: notifDetail(n),
+        route: n.kind === 'criticalAlert' && role === 'accountant' ? '/anomalies' : mapRoute(role, n.route),
+        time: notifTime(String(n.time)),
+        read: n.read || readLocally.current.has(n.id),
+      }))
     );
     setPlatformUsers(s.platformUsers || []);
     setAccountants(s.accountants || []);
@@ -1915,7 +1938,11 @@ export const AppProvider: React.FC<{
     refresh,
     setLanguage: (lang: Language) => {
       setLanguage(lang);
-      if (currentUser) api('/auth/me/locale', { method: 'POST', body: { locale: lang } }).catch(() => undefined);
+      langRef.current = lang;
+      if (currentUser) {
+        api('/auth/me/locale', { method: 'POST', body: { locale: lang } }).catch(() => undefined);
+        void refresh(); // notification titles are written in the chosen language
+      }
     },
     loginAsRole: () => null,
     loginWithEmail: async (username: string, _role?: UserRole, password?: string) => {
@@ -1932,6 +1959,7 @@ export const AppProvider: React.FC<{
       }
     },
     logout: () => {
+      sessionStorage.removeItem('mizan.clientFolder');
       api('/auth/logout', { method: 'POST' }).catch(() => undefined);
       setCurrentUser(null);
     },
@@ -1943,10 +1971,14 @@ export const AppProvider: React.FC<{
     resetUserPasswordSimulation: () => readOnly('Réinitialisation : contactez l’administrateur du cabinet'),
     setRequireValidationForAll: () => readOnly('La validation humaine est obligatoire'),
     markAllNotificationsRead: () => {
-      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      setNotifications((prev) => prev.map((n) => {
+        readLocally.current.add(n.id);
+        return { ...n, read: true };
+      }));
       api('/notifications/read', { method: 'POST', body: { ids: null } }).catch(() => undefined);
     },
     markNotificationRead: (id: string) => {
+      readLocally.current.add(id);
       setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
       api('/notifications/read', { method: 'POST', body: { ids: [id] } }).catch(() => undefined);
     },

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ClientFolderBar, useClientFolder } from '../components/ui/ClientFolderBar';
 import {
   AlertCircle,
   CheckCircle2,
@@ -28,7 +29,7 @@ export const ClientRequestsPage: React.FC = () => {
     t,
     language,
     currentUser,
-    clientRequests,
+    clientRequests: all_clientRequests,
     setClientRequests,
     clientCompanies,
     clientMessages,
@@ -38,6 +39,8 @@ export const ClientRequestsPage: React.FC = () => {
     addToast,
     logActivity,
   } = useApp();
+  const folder = useClientFolder();
+  const clientRequests = folder.filter(all_clientRequests);
 
   const [selectedId, setSelectedId] = useState<string>(clientRequests[0]?.id || '');
   const [statusFilter, setStatusFilter] = useState<'all' | ClientRequestStatus>('all');
@@ -179,6 +182,7 @@ export const ClientRequestsPage: React.FC = () => {
 
   return (
     <div className="space-y-6 animate-fade-slide-up">
+      <ClientFolderBar items={all_clientRequests} folder={folder} />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>

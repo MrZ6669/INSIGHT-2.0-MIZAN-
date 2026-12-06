@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { ClientFolderBar, useClientFolder } from '../components/ui/ClientFolderBar';
 import {
   ArrowUpDown,
   Calendar,
@@ -25,12 +26,14 @@ export const ReconciliationPage: React.FC = () => {
   const {
     t,
     language,
-    transactions,
+    transactions: all_transactions,
     handleReconciliationAction,
     addToast,
     clientCompanies,
     refresh,
   } = useApp();
+  const folder = useClientFolder();
+  const transactions = folder.filter(all_transactions);
 
   const [selectedTxId, setSelectedTxId] = useState<string>(transactions[1]?.id || transactions[0]?.id || '');
   const [search, setSearch] = useState('');
@@ -67,7 +70,8 @@ export const ReconciliationPage: React.FC = () => {
   const unmatchedCount = transactions.filter((tx) => tx.status === 'unmatched').length;
 
   // Real imports: the bank CSV is parsed and matched by the server; invoices go to the agent.
-  const [importClientId, setImportClientId] = useState('');
+  const [pickedClientId, setImportClientId] = useState('');
+  const importClientId = pickedClientId || folder.clientId;
   const handleUploadStatement = (files: FileList | null) => {
     if (!files || files.length === 0) return;
     if (!importClientId) {
@@ -107,6 +111,7 @@ export const ReconciliationPage: React.FC = () => {
 
   return (
     <div className="space-y-6 animate-fade-slide-up">
+      <ClientFolderBar items={all_transactions} folder={folder} flag={(x) => (x as { status?: string }).status === 'unmatched'} />
       {/* Header & Upload Actions */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>

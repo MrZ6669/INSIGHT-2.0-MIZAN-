@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { ClientFolderBar, useClientFolder } from '../components/ui/ClientFolderBar';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -22,10 +23,12 @@ export const AIAnalysisPage: React.FC = () => {
   const {
     t,
     language,
-    analyzedFiles,
+    analyzedFiles: all_analyzedFiles,
     addToast,
     refresh,
   } = useApp();
+  const folder = useClientFolder();
+  const analyzedFiles = folder.filter(all_analyzedFiles);
 
   const [selectedId, setSelectedId] = useState<string>(analyzedFiles[0]?.id || '');
   const [dragActive, setDragActive] = useState(false);
@@ -40,7 +43,7 @@ export const AIAnalysisPage: React.FC = () => {
   const handleFilesAdded = (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
     setAnalyzingStep('Document Agent : envoi des fichiers…');
-    api('/requests', { method: 'POST', body: form({ text: 'Documents à analyser', channel: 'form' }, Array.from(fileList)) })
+    api('/requests', { method: 'POST', body: form({ text: 'Documents à analyser', channel: 'form', client_id: folder.clientId || null }, Array.from(fileList)) })
       .then(() => {
         addToast({ type: 'success', title: `${fileList.length} document(s) envoyé(s)`, description: 'Analyse en cours par l’agent.' });
         return refresh();
@@ -49,9 +52,24 @@ export const AIAnalysisPage: React.FC = () => {
       .finally(() => setAnalyzingStep(null));
   };
 
+  // Server-side: re-reads the documents the agent could not finish (for the open client folder, or all),
+  // then reruns the checks and red flags. Already-read documents are not touched.
   const runAIAnalysis = () => {
-    setAnalyzingStep('Actualisation des résultats…');
-    refresh().finally(() => setAnalyzingStep(null));
+    setAnalyzingStep('Document Agent : relecture des documents non terminés…');
+    api<{ files: number; documents: number; readable: number }>('/workspace/analysis/run', {
+      method: 'POST',
+      body: { client_id: folder.clientId || null },
+    })
+      .then((r) => {
+        addToast({
+          type: r.documents ? 'success' : 'info',
+          title: r.documents ? `${r.documents} document(s) relu(s)` : 'Tout est déjà analysé',
+          description: r.documents ? `${r.readable} lisible(s) désormais · ${r.files} dossier(s)` : 'Aucun document en attente ou illisible.',
+        });
+        return refresh();
+      })
+      .catch((e: Error) => addToast({ type: 'error', title: 'Analyse impossible', description: e.message }))
+      .finally(() => setAnalyzingStep(null));
   };
 
 
@@ -63,6 +81,7 @@ export const AIAnalysisPage: React.FC = () => {
 
   return (
     <div className="space-y-6 animate-fade-slide-up">
+      <ClientFolderBar items={all_analyzedFiles} folder={folder} flag={(f) => (f as { status?: string }).status === 'attention'} />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -77,7 +96,7 @@ export const AIAnalysisPage: React.FC = () => {
 
         <button
           onClick={runAIAnalysis}
-          disabled={Boolean(analyzingStep) || !selectedFile}
+          disabled={Boolean(analyzingStep)}
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#172554] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1E3A8A] disabled:opacity-60 transition-all shadow-sm"
         >
           {analyzingStep ? (

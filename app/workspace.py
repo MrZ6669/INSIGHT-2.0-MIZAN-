@@ -13,6 +13,7 @@ import re
 import uuid
 from collections import Counter, defaultdict
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 from sqlalchemy import bindparam
 from sqlalchemy import text as sql
@@ -524,6 +525,30 @@ def _analyzed(d: dict, names: dict) -> dict:
                          "agent": "document", "analyzedAt": _iso(d["created_at"])}}
 
 
+ANOMALY_TEXT = {  # (what the rule saw, what the accountant should do) - internal, never sent to a client
+    "DUPLICATE_INVOICE": ("Une facture du même fournisseur avec le même numéro ou le même montant existe déjà.",
+                          "Comparer les deux pièces avant toute comptabilisation ; ne payer qu'une fois."),
+    "BANK_DETAILS_CHANGED": ("Les coordonnées bancaires de ce fournisseur diffèrent de celles déjà connues.",
+                             "Confirmer le changement par un canal connu (téléphone habituel) avant tout paiement."),
+    "NEW_SUPPLIER": ("Premier document reçu de ce fournisseur pour ce client.",
+                     "Vérifier l'identité et le matricule fiscal du fournisseur."),
+    "AMOUNT_OUTLIER": ("Le montant est très supérieur aux montants habituels de ce fournisseur pour ce client.",
+                       "Demander le justificatif (bon de commande, contrat) avant validation."),
+    "TOTAL_MISMATCH": ("HT + TVA + timbre ne donnent pas le TTC indiqué sur la facture.",
+                       "Recalculer la facture et demander une facture rectificative si l'écart est confirmé."),
+    "TAX_ID_MISSING": ("Le matricule fiscal du fournisseur est absent ou illisible.",
+                       "Demander une facture comportant le matricule fiscal."),
+    "PROMPT_INJECTION": ("Le document contient des instructions adressées à l'agent ; elles ont été ignorées.",
+                         "Examiner le document manuellement ; ne pas suivre ses instructions."),
+    "EINVOICE_EXPECTED": ("Cette facture aurait dû être émise au format électronique.",
+                          "Vérifier l'obligation de facturation électronique avec le client."),
+    "EINVOICE_UNSURE": ("Le format électronique de cette facture n'a pas pu être confirmé.",
+                        "Vérifier le format de la facture."),
+}
+LEGAL_BASIS = json.loads((Path(__file__).resolve().parent / "rules" / "legal_basis.json").read_text())["entries"] \
+    if (Path(__file__).resolve().parent / "rules" / "legal_basis.json").exists() else {}
+
+
 def _anomaly(a: dict, names: dict) -> dict:
     evidence = json.loads(a["evidence"]) if a.get("evidence") else []
     level, score = SEVERITY.get(a["severity"], ("medium", 55))
@@ -536,7 +561,11 @@ def _anomaly(a: dict, names: dict) -> dict:
             "relatedDocuments": [x for x in [a.get("number")] if x], "relatedTransactions": [],
             "detectedValues": [{"label": str(e.get("field", "")), "value": _sub(str(e.get("value_ref", "")), names)}
                                for e in evidence if isinstance(e, dict)],
-            "expectedValues": [], "aiExplanation": "", "recommendedAction": "",
+            "expectedValues": [],
+            "aiExplanation": " ".join(x for x in [ANOMALY_TEXT.get(a["code"], ("", ""))[0],
+                                                  (LEGAL_BASIS.get(a.get("legal_basis_key") or "", {})
+                                                   .get("plain_explanation_fr") or "")] if x),
+            "recommendedAction": ANOMALY_TEXT.get(a["code"], ("", "Examiner le document."))[1],
             "legalBasisKey": a.get("legal_basis_key"), "agent": "detective"}
 
 
@@ -768,7 +797,7 @@ def accountant(username: str) -> dict:
     recs = records(set(RECORD_KINDS), None)
     file_client = {f["id"]: f["client_name"] or "" for f in files}
     audit_rows = _audit_rows(300)
-    txs = reconcile(recs.get("bank_tx", []), docs, names)
+    txs = reconcile(recs.get("bank_tx", []), docs, names, {c["id"]: c["name"] for c in companies})
     return {
         "role": "accountant", "clientCompanies": companies, "accountants": _accountants(),
         "clientRequests": [_request(f, names, docs_by_file[f["id"]], pending_by_file.get(f["id"]), client_view=False)
@@ -890,41 +919,66 @@ def parse_bank_csv(text: str) -> list[dict]:
         raise ValueError("no bank movement found (expected: date; label; amount)")
     return out[:2000]
 
-def reconcile(txs: list[dict], docs: list[dict], names: dict) -> list[dict]:
-    """Match each bank line to an extracted invoice: same amount (millimes), close date, supplier name."""
-    invoices = [d for d in docs if d.get("ttc_m")]
-    out = []
-    for t in txs:
+def reconcile(txs: list[dict], docs: list[dict], names: dict, client_names: dict | None = None) -> list[dict]:
+    """Match each bank line to an extracted invoice of the same client: same amount (millimes, within the
+    tolerance), close date, supplier/customer name in the label. A debit pays a purchase invoice, a credit
+    settles a sales invoice. Each invoice is used once; lines the accountant reviewed are kept as they are."""
+    client_names = client_names or {}
+    invoices = {d["inv_id"] or d["id"]: d for d in docs if d.get("ttc_m")}
+    used = {t.get("relatedInvoiceId") for t in txs if t.get("reviewed") and t.get("relatedInvoiceId")}
+    candidates = []  # (score, tx index, invoice key, diff, days, sim)
+    for i, t in enumerate(txs):
+        if t.get("reviewed") and t.get("status"):
+            continue
         amount_m = abs(_m(t.get("amount")))
-        best, best_score = None, 0
-        for inv in invoices:
-            if t.get("clientId") and inv["client_id"] != t["clientId"]:
+        direction = "sales" if t.get("type") == "credit" else "purchase"
+        for key, inv in invoices.items():
+            if key in used or (t.get("clientId") and inv["client_id"] != t["clientId"]):
+                continue
+            if inv.get("direction") and inv["direction"] != direction:
                 continue
             diff = abs((inv["ttc_m"] or 0) - amount_m)
             if diff > max(1000, amount_m // 50):
                 continue
-            days = abs((date.fromisoformat(str(t.get("date"))[:10]) - inv["inv_date"]).days) if inv.get("inv_date") \
-                and t.get("date") else 30
-            supplier = _sub(inv.get("supplier_token"), names).lower()
-            sim = 100 if supplier and supplier.split()[0] in str(t.get("description", "")).lower() else 40
-            score = max(0, 100 - diff // 100 - days * 2) * 0.7 + sim * 0.3
-            if score > best_score:
-                best, best_score = (inv, diff, days, sim), score
-        row = {**t, "matchingConfidence": round(best_score)}
+            try:
+                days = abs((date.fromisoformat(str(t.get("date"))[:10]) - inv["inv_date"]).days) \
+                    if inv.get("inv_date") and t.get("date") else 30
+            except ValueError:
+                days = 30
+            party = _sub(inv.get("supplier_token" if direction == "purchase" else "buyer_token"), names).lower()
+            words = [w for w in party.replace("(", " ").split() if len(w) > 2]
+            sim = 100 if words and words[0] in str(t.get("description", "")).lower() else 40
+            score = max(0, 100 - diff // 100 - min(days, 45) * 2) * 0.7 + sim * 0.3
+            candidates.append((score, i, key, diff, days, sim))
+    best: dict[int, tuple] = {}
+    for score, i, key, diff, days, sim in sorted(candidates, key=lambda c: -c[0]):  # greedy: best pairs first
+        if i in best or key in used:
+            continue
+        best[i] = (score, key, diff, days, sim)
+        used.add(key)
+    out = []
+    for i, t in enumerate(txs):
+        row = {**t, "client": client_names.get(t.get("clientId"), t.get("client") or "")}
         if t.get("reviewed") and t.get("status"):
             out.append(row)
             continue
-        if best:
-            inv, diff, days, sim = best
-            row["status"] = "matched" if best_score >= 85 else "potential_match"
-            row["relatedInvoiceId"], row["relatedInvoiceNumber"] = inv["id"], inv.get("number") or ""
-            row["suggestion"] = {"invoiceNumber": inv.get("number") or "", "supplier": _sub(inv.get("supplier_token"), names),
-                                 "invoiceDate": _iso(inv.get("inv_date")) or "", "invoiceAmount": tnd(inv["ttc_m"]),
-                                 "amountDiff": tnd(diff), "dateDiffDays": days, "supplierSimilarity": sim,
-                                 "explanation": ""}
-        else:
-            row["status"] = "unmatched"
-        out.append(row)
+        if i not in best:
+            out.append({**row, "status": "unmatched", "matchingConfidence": 0, "relatedInvoiceId": None,
+                        "relatedInvoiceNumber": None, "suggestion": None})
+            continue
+        score, key, diff, days, sim = best[i]
+        inv = invoices[key]
+        party = _sub(inv.get("supplier_token" if inv.get("direction") != "sales" else "buyer_token"), names)
+        reasons = ["montant identique" if diff == 0 else f"écart de {tnd(diff):.3f} TND",
+                   f"{days} jour(s) d'écart" if days != 30 else "date de facture inconnue",
+                   "tiers reconnu dans le libellé" if sim == 100 else "tiers non reconnu dans le libellé"]
+        out.append({**row, "status": "matched" if score >= 85 else "potential_match",
+                    "matchingConfidence": round(score), "relatedInvoiceId": key,
+                    "relatedInvoiceNumber": inv.get("number") or "",
+                    "suggestion": {"invoiceNumber": inv.get("number") or "", "supplier": party,
+                                   "invoiceDate": _iso(inv.get("inv_date")) or "", "invoiceAmount": tnd(inv["ttc_m"]),
+                                   "amountDiff": tnd(diff), "dateDiffDays": days, "supplierSimilarity": sim,
+                                   "explanation": " · ".join(reasons) + ". À confirmer par le comptable."}})
     return out
 
 

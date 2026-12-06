@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { ClientFolderBar, useClientFolder } from '../components/ui/ClientFolderBar';
 import {
   Download,
   Eye,
@@ -32,13 +33,15 @@ export const DocumentsPage: React.FC = () => {
     t,
     language,
     currentUser,
-    documents,
+    documents: all_documents,
     setDocuments,
     clientCompanies,
     deleteClientFile,
     addToast,
     logActivity,
   } = useApp();
+  const folder = useClientFolder();
+  const documents = folder.filter(all_documents);
 
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [search, setSearch] = useState('');
@@ -174,6 +177,7 @@ export const DocumentsPage: React.FC = () => {
 
   return (
     <div className="space-y-6 animate-fade-slide-up">
+      <ClientFolderBar items={all_documents} folder={folder} />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>

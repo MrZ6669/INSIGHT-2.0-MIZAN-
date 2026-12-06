@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ClientFolderBar, useClientFolder } from '../components/ui/ClientFolderBar';
 import {
   AlertOctagon,
   AlertTriangle,
@@ -18,7 +19,9 @@ import { downloadTextFile, formatTND } from '../utils/formatters';
 import type { AnomalyItem, AnomalyStatus, RiskLevel } from '../types';
 
 export const AnomalyDetectionPage: React.FC = () => {
-  const { t, language, anomalies, updateAnomalyStatus, addToast } = useApp();
+  const { t, language, anomalies: all_anomalies, updateAnomalyStatus, addToast } = useApp();
+  const folder = useClientFolder();
+  const anomalies = folder.filter(all_anomalies);
 
   const [selectedAnomaly, setSelectedAnomaly] = useState<AnomalyItem | null>(
     anomalies[0] || null
@@ -118,6 +121,7 @@ export const AnomalyDetectionPage: React.FC = () => {
 
   return (
     <div className="space-y-6 animate-fade-slide-up">
+      <ClientFolderBar items={all_anomalies} folder={folder} flag={(a) => (a as { status?: string; riskLevel?: string }).status === 'open' && (a as { riskLevel?: string }).riskLevel === 'critical'} />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ClientFolderBar, useClientFolder } from '../components/ui/ClientFolderBar';
 import {
   AlertTriangle,
   Check,
@@ -17,7 +18,9 @@ import { Modal } from '../components/ui/Modal';
 import type { ValidationStatus } from '../types';
 
 export const ValidationCenterPage: React.FC = () => {
-  const { t, language, currentUser, validations, handleValidationDecision } = useApp();
+  const { t, language, currentUser, validations: all_validations, handleValidationDecision } = useApp();
+  const folder = useClientFolder();
+  const validations = folder.filter(all_validations);
 
   const [selectedId, setSelectedId] = useState<string>(validations[0]?.id || '');
   const [statusFilter, setStatusFilter] = useState<'all' | ValidationStatus>('all');
@@ -55,6 +58,7 @@ export const ValidationCenterPage: React.FC = () => {
 
   return (
     <div className="space-y-6 animate-fade-slide-up">
+      <ClientFolderBar items={all_validations} folder={folder} flag={(v) => (v as { status?: string }).status === 'pending'} />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>

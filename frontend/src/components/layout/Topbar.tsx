@@ -53,26 +53,8 @@ export const Topbar: React.FC<TopbarProps> = ({ onOpenMobileMenu, onOpenCopilot 
   const role = currentUser?.role || 'accountant';
   const homeRoute = getHomeRouteForRole(role);
 
-  const visibleNotifications = useMemo(() => {
-    if (role === 'accountant') return notifications;
-    if (role === 'client') {
-      const clientId = currentUser?.clientId;
-      const companyName = currentUser?.companyName || '';
-      return notifications
-        .filter(
-          (n) =>
-            (n.route === '/documents' || n.route === '/requests') &&
-            (n.clientId
-              ? n.clientId === clientId
-              : !companyName || n.title.includes(companyName) || n.description.includes(companyName))
-        )
-        .map((n) => ({
-          ...n,
-          route: n.route === '/documents' ? '/client/documents' : '/client/requests',
-        }));
-    }
-    return notifications.map((n) => ({ ...n, route: '/admin/monitoring' }));
-  }, [notifications, role, currentUser?.clientId, currentUser?.companyName]);
+  // The server already returns only this user's notifications, with routes for their role.
+  const visibleNotifications = notifications;
 
   const unreadCount = visibleNotifications.filter((n) => !n.read).length;
 

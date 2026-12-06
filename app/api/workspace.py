@@ -75,3 +75,14 @@ async def import_bank(client_id: str = Form(max_length=36), file: UploadFile = F
                               client_id=None)
         saved += 1
     return {"imported": saved}
+
+
+class AnalysisIn(BaseModel):
+    client_id: str | None = Field(default=None, max_length=36)
+
+
+@router.post("/analysis/run")
+def run_analysis(body: AnalysisIn, user: str = Depends(current_user)) -> dict:
+    """Accountant only: re-read the documents the agent could not finish, then rerun the checks and red flags."""
+    from app.agent.orchestrator import reanalyze
+    return reanalyze(body.client_id or None, user)

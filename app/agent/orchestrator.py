@@ -12,6 +12,7 @@ import logging
 import uuid
 from datetime import UTC, datetime
 
+from sqlalchemy import bindparam
 from sqlalchemy import text as sql
 
 from app import audit, db, gateway_client
@@ -424,3 +425,41 @@ def paper_sales_invoices(client_id: str) -> int:
     with db.engine().connect() as conn:
         return conn.execute(sql("SELECT COUNT(*) FROM invoices WHERE client_id = :c AND direction = 'sales'"
                                 " AND source_format <> 'xml'"), {"c": client_id}).scalar()
+
+
+def reanalyze(client_id: str | None, actor_id: str) -> dict:
+    """Re-read the documents the agent could not finish (still pending, or unreadable: e.g. the gateway or OCR
+    was down) and run the checks again. Documents already read are left alone, so no invoice or alert is
+    duplicated. Returns counts for the screen."""
+    with db.engine().connect() as conn:
+        rows = conn.execute(sql("SELECT d.id, d.file_id, d.status FROM documents d JOIN files f ON f.id = d.file_id"
+                                " WHERE d.status IN ('pending', 'unreadable')"
+                                + (" AND f.client_id = :c" if client_id else "")),
+                            {"c": client_id} if client_id else {}).mappings().all()
+    by_file: dict[str, list[str]] = {}
+    for r in rows:
+        by_file.setdefault(r["file_id"], []).append(r["id"])
+    result = {"files": len(by_file), "documents": len(rows), "readable": 0}
+    for file_id, ids in by_file.items():
+        with db.engine().begin() as conn:
+            conn.execute(sql("UPDATE documents SET status = 'pending' WHERE id IN :ids")
+                         .bindparams(bindparam("ids", expanding=True)), {"ids": ids})
+        try:
+            f = _file(file_id)
+            client = _client(f["client_id"])
+            docs, new_ids = _extract_pending(file_id, f, client)
+            _red_flags(file_id, client, [d for d in docs if d["id"] in new_ids])
+            items = docs_mod.checklist(f["type"], docs)
+            with db.engine().begin() as conn:
+                conn.execute(sql("UPDATE files SET required_docs = :d WHERE id = :id"),
+                             {"d": json.dumps(items, ensure_ascii=False), "id": file_id})
+            result["readable"] += sum(d["id"] in new_ids and d["status"] == "present" for d in docs)
+            if f["state"] == State.WAITING_DOCS and docs_mod.complete(items):
+                _safe(file_id, lambda fid=file_id: check_and_continue(fid))
+        except Exception as exc:  # noqa: BLE001 - one bad file must not stop the others; it is logged
+            audit.write("document.reanalyze", actor="agent", actor_id=actor_id, file_id=file_id, step="extract",
+                        result="error", reason=str(exc)[:200])
+    audit.write("document.reanalyze", actor="agent", actor_id=actor_id, step="extract", result="ok",
+                input_summary=f"client={client_id or '*'} files={result['files']} documents={result['documents']} "
+                              f"readable={result['readable']}")
+    return result

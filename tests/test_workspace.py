@@ -85,3 +85,35 @@ def test_firm_message_goes_through_the_gate(login):
     msgs = client.get("/api/workspace").json()["clientMessages"]
     assert any(m["senderRole"] == "accountant" and m["content"] == "Bonjour test" for m in msgs)
     assert client.post("/api/workspace/messages", headers=H, json={"client_id": "c-dar-yasmine", "body": "x"}).status_code == 403
+
+
+def test_reconcile_one_invoice_per_line_and_right_direction():
+    from datetime import date
+    inv = lambda i, d, m: {"id": f"d{i}", "inv_id": f"i{i}", "client_id": "c1", "direction": d, "ttc_m": m,  # noqa: E731
+                           "inv_date": date(2026, 11, 20), "number": f"N{i}", "supplier_token": "", "buyer_token": ""}
+    docs = [inv(1, "purchase", 450000), inv(2, "sales", 450000)]
+    txs = [{"id": "t1", "clientId": "c1", "date": "2026-11-21", "amount": -450.0, "type": "debit", "description": "x"},
+           {"id": "t2", "clientId": "c1", "date": "2026-11-22", "amount": -450.0, "type": "debit", "description": "y"},
+           {"id": "t3", "clientId": "c1", "date": "2026-11-22", "amount": 450.0, "type": "credit", "description": "z"},
+           {"id": "t4", "clientId": "c2", "date": "2026-11-22", "amount": 450.0, "type": "credit", "description": "z"}]
+    out = {t["id"]: t for t in workspace.reconcile(txs, docs, {}, {"c1": "Demo"})}
+    assert out["t1"]["relatedInvoiceId"] == "i1"           # a payment matches the purchase invoice
+    assert out["t2"]["status"] == "unmatched"              # the same invoice is never used twice
+    assert out["t3"]["relatedInvoiceId"] == "i2"           # a receipt matches the sales invoice
+    assert out["t4"]["status"] == "unmatched"              # never another client's invoice
+    assert out["t1"]["client"] == "Demo" and "À confirmer" in out["t1"]["suggestion"]["explanation"]
+
+
+def test_anomalies_carry_a_rule_based_explanation():
+    a = workspace._anomaly({"id": "a", "code": "BANK_DETAILS_CHANGED", "severity": "critical", "status": "open",
+                            "file_id": "f", "created_at": "2026-12-01", "legal_basis_key": "loi_2005_96"}, {})
+    assert "coordonnées bancaires" in a["aiExplanation"] and "avant tout paiement" in a["recommendedAction"]
+
+
+@requires_db
+def test_reanalysis_is_for_accountants_only(login):
+    acc = login("comptable", "test-password")
+    r = acc.post("/api/workspace/analysis/run", json={"client_id": "c-dar-yasmine"}, headers=H)
+    assert r.status_code == 200 and {"files", "documents", "readable"} <= set(r.json())
+    client = login("dar-yasmine", "test-client-password")
+    assert client.post("/api/workspace/analysis/run", json={}, headers=H).status_code == 403
