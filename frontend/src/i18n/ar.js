@@ -139,7 +139,7 @@ export const ar = {
   portal: {
     title: 'ملفاتي', welcome: 'مرحبًا، {name}', empty: 'لم ترسل أي طلب بعد.',
     newRequest: 'طلب جديد', created: 'أُنشئ في {date}', messages: '{n} رسالة',
-    status: { in_progress: 'قيد المعالجة', waiting_for_you: 'في انتظارك', done: 'منتهٍ' },
+    status: { in_progress: 'قيد المعالجة', waiting_for_you: 'وثائق مطلوبة', done: 'منتهٍ' },
     statusHelp: {
       in_progress: 'المكتب يعالج طلبك.',
       waiting_for_you: 'ينتظر المكتب وثيقة منك. اقرأ الرسالة أدناه.',

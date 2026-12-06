@@ -1,7 +1,7 @@
 ## How do I send a request to the firm?
 Click "New request", write your message (in French, Arabic or Darija) and attach your documents: PDF, XML or photos. The firm receives everything and answers after checking.
 
-## What does "Waiting for you" mean?
+## What does "Documents requested" mean?
 The firm needs a document from you, for example a clearer photo of an invoice. Open the file, read the message and add the requested document.
 
 ## How long does an answer take?

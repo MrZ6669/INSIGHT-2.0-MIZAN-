@@ -58,8 +58,11 @@ def script_of(text: str) -> str:
 
 
 def template_reply(language: str, client_token: str, checklist: list[dict]) -> DraftReply:
-    """Deterministic fallback when no model can draft."""
-    missing = [c["label"] for c in checklist if c["status"] != "present"]
+    """Deterministic fallback when no model can draft. Says what is missing AND why (unreadable / not received)."""
+    why = {"darija": ("mech wadh7a", "ma wselnech"), "ar": ("غير مقروءة", "لم تصلنا"),
+           "fr": ("illisible", "non reçu")}[language if language in ("darija", "ar") else "fr"]
+    missing = [f"{c['label']} ({why[0] if c['status'] in ('unreadable', 'invalid') else why[1]})"
+               for c in checklist if c["status"] != "present"]
     if language == "darija":
         body = (f"3aslema {client_token},\nwselna talab mte3kom. "
                 + (f"3aychin, ab3thoulna: {', '.join(missing)}." if missing else "9a3din nkhadmou 3al dossier.")

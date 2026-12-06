@@ -140,7 +140,7 @@ export const fr = {
   portal: {
     title: 'Mes dossiers', welcome: 'Bonjour, {name}', empty: 'Vous n’avez encore envoyé aucune demande.',
     newRequest: 'Nouvelle demande', created: 'Créé le {date}', messages: '{n} message(s)',
-    status: { in_progress: 'En cours de traitement', waiting_for_you: 'En attente de vous', done: 'Terminé' },
+    status: { in_progress: 'En cours de traitement', waiting_for_you: 'Documents demandés', done: 'Terminé' },
     statusHelp: {
       in_progress: 'Le cabinet traite votre demande.',
       waiting_for_you: 'Le cabinet attend un document de votre part. Lisez le message ci-dessous.',

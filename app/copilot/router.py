@@ -54,7 +54,7 @@ MESSAGES = {
            "no_source": "Je n'ai pas trouvé de source sur ce sujet.",
            "pending": "{n} message(s) attendent votre validation.", "needs_human": "{n} dossier(s) à vérifier.",
            "alerts": "Alertes ouvertes : {list}.", "none": "aucune", "no_files": "aucun dossier",
-           "my_files": "Vos dossiers : {n} en cours, {w} en attente de vous, {d} terminé(s).",
+           "my_files": "Vos dossiers : {n} en cours, {w} avec documents demandés, {d} terminé(s).",
            "waiting": "{n} dossier(s) attendent un document de votre part.", "users": "{n} compte(s) actif(s).",
            "states": {"in_progress": "en cours", "waiting_for_you": "en attente du client", "done": "terminé(s)"}},
     "en": {"refusal": "I can't do that: approving, sending, rejecting, paying, exporting or changing bank details "
@@ -65,7 +65,7 @@ MESSAGES = {
            "no_source": "I found no source on this topic.",
            "pending": "{n} message(s) are waiting for your approval.", "needs_human": "{n} file(s) to check.",
            "alerts": "Open alerts: {list}.", "none": "none", "no_files": "no file",
-           "my_files": "Your files: {n} in progress, {w} waiting for you, {d} done.",
+           "my_files": "Your files: {n} in progress, {w} with documents requested, {d} done.",
            "waiting": "{n} file(s) are waiting for a document from you.", "users": "{n} active account(s).",
            "states": {"in_progress": "in progress", "waiting_for_you": "waiting for the client", "done": "done"}},
     "ar": {"refusal": "لا أستطيع ذلك: المصادقة أو الإرسال أو الرفض أو الدفع أو التصدير أو تغيير المعطيات البنكية "
@@ -76,7 +76,7 @@ MESSAGES = {
            "no_source": "لم أجد مصدرًا حول هذا الموضوع.",
            "pending": "{n} رسالة في انتظار مصادقتك.", "needs_human": "{n} ملف للتثبت.",
            "alerts": "التنبيهات المفتوحة: {list}.", "none": "لا شيء", "no_files": "لا يوجد ملف",
-           "my_files": "ملفاتك: {n} قيد المعالجة، {w} في انتظارك، {d} منتهية.",
+           "my_files": "ملفاتك: {n} قيد المعالجة، {w} بوثائق مطلوبة، {d} منتهية.",
            "waiting": "{n} ملف في انتظار وثيقة منك.", "users": "{n} حساب نشط.",
            "states": {"in_progress": "قيد المعالجة", "waiting_for_you": "في انتظار الحريف", "done": "منتهية"}},
 }

@@ -1,7 +1,7 @@
 ## Comment envoyer une demande au cabinet ?
 Cliquez « Nouvelle demande », écrivez votre message (en français, en arabe ou en darija) et joignez vos documents : PDF, XML ou photos. Le cabinet reçoit tout et vous répond après vérification.
 
-## Que signifie « En attente de vous » ?
+## Que signifie « Documents demandés » ?
 Le cabinet a besoin d'un document de votre part, par exemple une photo plus nette d'une facture. Ouvrez le dossier, lisez le message et ajoutez le document demandé.
 
 ## Combien de temps faut-il pour une réponse ?

@@ -139,7 +139,7 @@ export const en = {
   portal: {
     title: 'My files', welcome: 'Hello, {name}', empty: 'You have not sent any request yet.',
     newRequest: 'New request', created: 'Created on {date}', messages: '{n} message(s)',
-    status: { in_progress: 'In progress', waiting_for_you: 'Waiting for you', done: 'Done' },
+    status: { in_progress: 'In progress', waiting_for_you: 'Documents requested', done: 'Done' },
     statusHelp: {
       in_progress: 'The firm is working on your request.',
       waiting_for_you: 'The firm is waiting for a document from you. Read the message below.',

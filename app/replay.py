@@ -49,6 +49,73 @@ def scenario(label: str) -> float:
     return time.monotonic()
 
 
+def portal_scenarios() -> None:
+    """Scenarios 5 and 6 through the HTTP API, signed in as the demo client and the accountant."""
+    from fastapi.testclient import TestClient
+
+    from app.config import settings
+    from app.main import app
+    h = {"X-Requested-With": "insight-ui"}
+    if not settings.demo_client_password:
+        check(False, "DEMO_CLIENT_PASSWORD is set (needed for the portal scenarios)")
+        return
+
+    def login(username: str, password: str) -> TestClient:
+        c = TestClient(app)
+        c.__enter__()
+        ok = c.post("/api/auth/login", json={"username": username, "password": password}, headers=h).status_code == 200
+        check(ok, f"{username} signs in")
+        return c
+
+    def pending(acc: TestClient, fid: str) -> list[dict]:
+        return [o for o in acc.get("/api/outbox").json() if o["file_id"] == fid]
+
+    def upload(name: str) -> tuple:
+        return ("files", (name, (SAMPLES / name).read_bytes(), "application/octet-stream"))
+
+    acc = login(USER, settings.accountant_password)
+    t = scenario("5. Portal: Café Ribat sends a blurry photo, gets a reminder, uploads, gets the reply")
+    ribat = login("cafe-ribat", settings.demo_client_password)
+    r = ribat.post("/api/portal/requests", headers=h, files=[upload("CR-IMG-BLUR.jpg")],
+                   data={"text": "3aslema, ba3athtelkom taswira mta3 factura, nheb tsajlouha. ya3tikom sa7a"})
+    fid = r.json().get("file_id", "")
+    items = pending(acc, fid)
+    check(r.status_code == 201 and [o["kind"] for o in items] == ["reminder"],
+          f"agent drafted a reminder ({time.monotonic() - t:.0f}s)")
+    mine = ribat.get(f"/api/portal/files/{fid}").json()
+    check(mine["status"] == "in_progress" and not mine["messages"], "client sees nothing before approval")
+    if items:
+        acc.post(f"/api/outbox/{items[0]['id']}/approve", json={}, headers=h)
+    mine = ribat.get(f"/api/portal/files/{fid}").json()
+    check(mine["status"] == "waiting_for_you" and len(mine["messages"]) == 1,
+          "after approval: 'Documents requested' + the reminder")
+    print(f"  reminder: {mine['messages'][0]['body'][:160]!r}" if mine["messages"] else "  (no reminder)")
+    ribat.post(f"/api/portal/files/{fid}/documents", headers=h, files=[upload("CR-IMG-CLEAN.jpg")])
+    items = pending(acc, fid)
+    check([o["kind"] for o in items] == ["client_message"], "clear photo -> final reply drafted")
+    if items:
+        acc.post(f"/api/outbox/{items[0]['id']}/approve", json={}, headers=h)
+    mine = ribat.get(f"/api/portal/files/{fid}").json()
+    check(mine["status"] == "done" and len(mine["messages"]) == 2, "after approval: reply in the portal, file Done")
+
+    t = scenario("6. Portal: Dar Yasmine sends invoices with red flags")
+    yasmine = login("dar-yasmine", settings.demo_client_password)
+    r = yasmine.post("/api/portal/requests", headers=h, files=[upload("DY-PDF-RF1.pdf"), upload("DY-PDF-RF2.pdf")],
+                     data={"text": "Bonjour, merci d'enregistrer ces deux factures fournisseurs. Bien à vous"})
+    fid = r.json().get("file_id", "")
+    detail = acc.get(f"/api/files/{fid}").json()
+    codes = {a["code"] for a in detail.get("alerts", [])}
+    check({"BANK_DETAILS_CHANGED", "AMOUNT_OUTLIER", "PROMPT_INJECTION"} <= codes and detail.get("internal_notes"),
+          f"accountant sees alerts {sorted(codes)} + internal note ({time.monotonic() - t:.0f}s)")
+    portal_text = str(yasmine.get(f"/api/portal/files/{fid}").json()) + str(yasmine.get("/api/portal/files").json())
+    check(not any(w.lower() in portal_text.lower() for w in (*INTERNAL_WORDS, "alert", "note", "NEEDS_HUMAN", "critical")),
+          "client portal shows no alert, note or internal state")
+    check(yasmine.get("/api/notes").status_code == 403 and yasmine.get(f"/api/files/{fid}").status_code == 403,
+          "client cannot open accountant endpoints")
+    for c in (acc, ribat, yasmine):
+        c.__exit__(None, None, None)
+
+
 def main() -> int:
     admin.reset()
 
@@ -96,6 +163,8 @@ def main() -> int:
     scenario("4. Dar Yasmine, e-invoicing advice")
     f4 = orchestrator.propose_einvoice_advice("c-dar-yasmine", USER)
     check([k for _, k, s, _ in outbox(f4) if s == "pending_approval"] == ["client_message"], "advice pending approval")
+
+    portal_scenarios()
 
     scenario("Privacy and audit")
     # Scan the data part only: the prompts themselves name the forbidden topics ("never mention suspicion").

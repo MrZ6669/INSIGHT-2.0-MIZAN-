@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useApprove, useOutbox, useOutboxItem, useReject, useSendDirect } from '../api/queries.js'
+import { useApprove, useFile, useOutbox, useOutboxItem, useReject, useSendDirect } from '../api/queries.js'
+import DocPreview from '../components/DocPreview.jsx'
+import { Invoice } from './FileDetail.jsx'
 import Draft from '../components/Draft.jsx'
 import WhyPanel from '../components/WhyPanel.jsx'
 import { useI18n } from '../i18n/index.jsx'
@@ -42,6 +44,32 @@ function SendWithoutApproval({ id }) {
       {send.isError && <p role="alert" className="mt-1 font-semibold text-red-700">⛔ {send.error.message} {t.sendRefused}</p>}
       {send.isSuccess && <p className="mt-1 font-semibold text-red-700">{t.sendAccepted}</p>}
     </div>
+  )
+}
+
+// The original documents next to what the agent read from them, so the accountant can check before deciding.
+function SourceDocuments({ fileId }) {
+  const { t } = useI18n()
+  const file = useFile(fileId)
+  const docs = file.data?.documents ?? []
+  if (!docs.length) return null
+  const invoiceOf = (docId) => file.data.invoices.find((i) => i.doc_id === docId)
+  return (
+    <section className="space-y-3">
+      <h2 className="text-lg font-semibold">{t.file.documents}</h2>
+      {docs.map((d) => {
+        const inv = invoiceOf(d.id)
+        return (
+          <article key={d.id} className="grid gap-4 rounded-2xl bg-white p-4 shadow-sm md:grid-cols-2">
+            <div>
+              <p className="mb-2 text-sm font-medium" dir="ltr">{d.filename} · {t.file.docStatus[d.status] ?? d.status}</p>
+              <DocPreview doc={d} />
+            </div>
+            <div>{inv ? <Invoice inv={inv} /> : <p className="text-slate-500">{t.file.noInvoice}</p>}</div>
+          </article>
+        )
+      })}
+    </section>
   )
 }
 
@@ -102,6 +130,7 @@ export function ApprovalView({ item }) {
           </div>
         )}
         {pending && <SendWithoutApproval id={item.id} />}
+        <SourceDocuments fileId={item.file_id} />
         {!pending && <p className="text-slate-600">{t.status} : {item.status}{item.approved_by ? ` · ${t.by} ${item.approved_by}` : ''}</p>}
       </section>
       <WhyPanel why={item.why} />

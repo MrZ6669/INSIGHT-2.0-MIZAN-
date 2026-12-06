@@ -12,7 +12,7 @@ import { useI18n } from '../i18n/index.jsx'
 const tnd = (m, locale) => (m == null ? '—' : `${(m / 1000).toLocaleString(locale, { minimumFractionDigits: 3 })} TND`)
 const DOC_ICON = { present: '✓', missing: '✗', invalid: '⚠', unreadable: '⚠', pending: '…' }
 
-function Invoice({ inv }) {
+export function Invoice({ inv }) {
   const { t: all, locale } = useI18n()
   const t = all.file
   const f = t.fields

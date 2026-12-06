@@ -96,9 +96,11 @@ def mask_invoice(fields: dict, client_names: list[dict]) -> dict:
         out["direction"] = "sales" if seller_is_client else "purchase" if buyer_is_client else "unknown"
         seller_kind = "CLIENT" if seller_is_client else "SUPPLIER"
         buyer_kind = "CLIENT" if buyer_is_client else "SUPPLIER"
-        out["seller_token"] = tok(seller_kind, fields.get("seller_name"),
+        # A fuzzy match on the client stores the client's official name, never the OCR spelling
+        # (otherwise "CafX Ribat" would come back in every letter to the client).
+        out["seller_token"] = tok(seller_kind, client["value"] if seller_is_client else fields.get("seller_name"),
                                   client.get("token") if seller_is_client else None)
-        out["buyer_token"] = tok(buyer_kind, fields.get("buyer_name"),
+        out["buyer_token"] = tok(buyer_kind, client["value"] if buyer_is_client else fields.get("buyer_name"),
                                  client.get("token") if buyer_is_client else None)
         out["seller_tax_id_token"] = tok("MF", fields.get("seller_tax_id"))
         out["seller_tax_id_present"] = bool(fields.get("seller_tax_id"))
